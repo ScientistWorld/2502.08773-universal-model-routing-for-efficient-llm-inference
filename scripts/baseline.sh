@@ -2,9 +2,10 @@
 set -e
 
 cd /home/user
+export PYTHONPATH="/home/user${PYTHONPATH:+:$PYTHONPATH}"
 mkdir -p outputs
 
-python method/run_routerbench.py \
+python -m method.run_routerbench \
   --data data/downloads/routerbench_0shot.pkl \
   --output outputs/routerbench_curves.json \
   --max-examples "${MAX_EXAMPLES:-8000}" \

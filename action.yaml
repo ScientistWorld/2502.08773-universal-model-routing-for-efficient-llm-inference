@@ -2,4 +2,4 @@ action: submit
 gpus: 0
 test: true
 milestone: method_runs
-notes: "Run the RouterBench dynamic-pool UniRoute K-Means reproduction on CPU (8 trials, 12k examples), then evaluate and validate scores."
+notes: "Resubmit the RouterBench UniRoute CPU reproduction after fixing package imports; run 8 trials on 12k examples, evaluate, and validate scores."

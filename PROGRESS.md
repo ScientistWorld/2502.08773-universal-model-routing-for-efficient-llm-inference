@@ -8,15 +8,19 @@ Implemented a RouterBench dynamic-pool reproduction of UniRoute K-Means. The met
 
 A tiny local smoke run on 600 examples and 1 trial completed successfully. It showed UniRoute K-Means above ZeroRouter and K-NN on area, but this smoke run is not the submitted score.
 
-The submitted CPU job runs 8 trials on 12,000 examples and will produce the official `scores.json`.
+The first submitted CPU job failed before running the experiment because the script entrypoint could not import the sibling `data` package under the clean Apptainer environment. The container build and dependency installation succeeded. The entrypoints now set `PYTHONPATH=/home/user` and invoke modules with `python -m`.
+
+The next CPU job reruns 8 trials on 12,000 examples and should produce the official `scores.json`.
 
 ## Remaining
 
-Analyze the submitted job results and, if they support the central RouterBench dynamic-pool claim, update the milestone to `core_claim`. If results are weak, tune the embedding or cluster selection and resubmit.
+Analyze the resubmitted job results and, if they support the central RouterBench dynamic-pool claim, update the milestone to `core_claim`. If results are weak, tune the embedding or cluster selection and resubmit.
 
 ## Issues
 
 The paper used Gecko 1B prompt embeddings, which are not publicly downloadable in this environment. The reproduction uses TF-IDF embeddings while preserving the UniRoute routing algorithm.
+
+Job `e842b50e-69c` exposed an import-path bug in the shell entrypoints. This has been fixed by using package module invocations and exporting the workspace root as `PYTHONPATH`.
 
 ## Deviations from Paper
 

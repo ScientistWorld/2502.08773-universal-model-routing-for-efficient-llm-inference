@@ -13,5 +13,10 @@
 - Implemented deferral-curve scoring with area, area50, and quality-neutral cost.
 - Ran a local smoke test on a small subset; the method executed end-to-end and wrote scores.
 
+### [2026-06-02 06:02] - method_runs
+- Reviewed failed CPU job `e842b50e-69c`; container build and package setup succeeded.
+- Diagnosed runtime failure as a missing workspace root on Python's module path when invoking `method/run_routerbench.py` directly.
+- Patched the shell entrypoints to run package modules with `PYTHONPATH=/home/user`.
+
 ## Stop Justification
-- Not stopped. A larger CPU job is being submitted to test the core claim.
+- Not stopped. The fixed CPU job is being resubmitted to test the core claim.
