@@ -22,5 +22,9 @@
 - Final verification passed after fixing method-agnostic evaluation wording, making top-level scoring enumerate arbitrary method keys, and cleaning generated job artifacts.
 - `python validate.py --compare` passed with train/test evaluator artifacts present and independent.
 
+### [2026-06-02 07:10] - core_claim
+- Added validation-based K selection for the K-NN baseline, matching the paper's hyperparameter tuning protocol more closely than the previous fixed square-root heuristic.
+- Prepared a CPU job to regenerate RouterBench dynamic-pool scores with the tuned K-NN baseline while keeping the milestone at `core_claim` until results return.
+
 ## Stop Justification
 - Completed at milestone `core_claim`.

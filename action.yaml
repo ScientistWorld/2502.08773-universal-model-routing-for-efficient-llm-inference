@@ -1,5 +1,5 @@
-action: done
+action: submit
 gpus: 0
-test: false
+test: true
 milestone: core_claim
-notes: "Final verification passed; gym is ready at core_claim with reusable method-agnostic scoring."
+notes: "CPU validation job to regenerate RouterBench scores after adding paper-style validation K selection for the K-NN baseline."

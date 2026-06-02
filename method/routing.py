@@ -170,6 +170,31 @@ def knn_curve(embeddings, split: Split, correctness, costs, model_ids, k: int, l
     )
 
 
+def tune_knn_k(embeddings, split: Split, correctness, costs, candidates) -> int:
+    """Select K for K-NN using the paper's training-model validation protocol."""
+    lambdas = lambda_grid(costs[split.val_idx][:, split.train_models], n_grid=30)
+    dists = pairwise_distances(embeddings[split.val_idx], embeddings[split.train_idx], metric="cosine")
+    train_errors = 1.0 - correctness[split.train_idx][:, split.train_models]
+    best_k = int(candidates[0])
+    best_area = -np.inf
+    for raw_k in candidates:
+        k = max(1, min(int(raw_k), len(split.train_idx)))
+        nn = np.argpartition(dists, kth=k - 1, axis=1)[:, :k]
+        estimated = train_errors[nn].mean(axis=1)
+        curve = _curve_from_scores(
+            estimated,
+            correctness[split.val_idx],
+            costs[split.val_idx],
+            split.train_models,
+            lambdas,
+        )
+        area = area_under_curve(curve, costs[split.val_idx][:, split.train_models])
+        if area > best_area:
+            best_area = area
+            best_k = k
+    return best_k
+
+
 def uniroute_kmeans_curve(
     embeddings,
     split: Split,

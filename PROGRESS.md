@@ -71,6 +71,8 @@ Scoring completeness audit on 2026-06-02 added all declared auxiliary metrics to
 | UniRoute K-Means | 0.162 | 0.338 | 0.707 | 0.674 | 0.739 | 0.725 |
 | UniRoute LearnedMap | 0.148 | 0.307 | 0.653 | 0.615 | 0.692 | 0.882 |
 
+Continuation work on 2026-06-02 tightened the K-NN baseline by adding the paper's validation-based K selection protocol. Instead of using a fixed square-root heuristic, each trial now selects K on validation prompts using training-model correctness labels, then evaluates the chosen K on unseen test models. A CPU job has been prepared to regenerate the 8-trial RouterBench curves with this baseline fidelity fix.
+
 ## Remaining
 
 Future work to improve beyond `core_claim` should focus on replacing TF-IDF with a stronger public frozen embedding model, adding the paper's other datasets, or tuning the LearnedMap training objective. The current environment is complete for K-Means dynamic-pool evaluation on RouterBench.
@@ -94,3 +96,4 @@ The evaluator was revised to use only the Python standard library, so `scripts/e
 - Paper: Gecko 1B 768-dimensional prompt embeddings. Reproduction: local TF-IDF prompt embeddings. Reason: Gecko is proprietary/unavailable for a self-contained public reproduction.
 - Paper: 400 independent trials. Reproduction job: 8 trials for the first compute submission. Reason: scaled down to keep the initial job quick while preserving the train/validation/test and model-pool procedure.
 - Paper: LearnedMap uses a two-hidden-layer MLP with batch normalization over Gecko embeddings. Reproduction: two-hidden-layer ReLU learned cluster map trained with the same UniRoute BCE objective over TF-IDF embeddings, omitting batch normalization. Reason: keeps the LearnedMap computation and loss while avoiding unavailable proprietary embeddings and extra deep-learning dependencies.
+- Paper: K-NN selects its neighbor count by validation area over training models. Reproduction: now implements that same validation protocol with a reduced candidate list to keep the CPU job lightweight.

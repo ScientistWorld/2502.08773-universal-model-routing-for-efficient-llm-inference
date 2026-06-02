@@ -15,6 +15,7 @@ from method.routing import (
     knn_curve,
     lambda_grid,
     make_split,
+    tune_knn_k,
     tune_kmeans_k,
     uniroute_kmeans_curve,
     uniroute_learnedmap_curve,
@@ -56,6 +57,19 @@ def main() -> None:
         _, embeddings = fit_prompt_embeddings(prompts, split.train_idx)
         test_costs = costs[split.test_idx][:, split.test_models]
         lambdas = lambda_grid(test_costs)
+        if "knn" in args.methods:
+            k_max = max(5, len(split.val_idx) // 3)
+            knn_candidates = sorted(set([5, 10, max(1, int(np.sqrt(len(split.val_idx)))), k_max]))
+            knn_candidates = [k for k in knn_candidates if k <= k_max and k <= len(split.train_idx)]
+            chosen_knn_k = tune_knn_k(
+                embeddings,
+                split,
+                correctness,
+                costs,
+                knn_candidates or [1],
+            )
+        else:
+            chosen_knn_k = max(1, int(np.sqrt(len(split.val_idx))))
         if {"uniroute_kmeans", "uniroute_learnedmap"} & set(args.methods):
             k_candidates = sorted(set([3, 6, args.k, max(3, int(np.sqrt(len(split.val_idx))))]))
             chosen_k = tune_kmeans_k(embeddings, split, correctness, costs, k_candidates, args.seed + trial)
@@ -81,7 +95,7 @@ def main() -> None:
                     correctness,
                     costs,
                     split.test_models,
-                    k=max(1, int(np.sqrt(len(split.val_idx)))),
+                    k=chosen_knn_k,
                     lambdas=lambdas,
                 )
             )
@@ -119,6 +133,7 @@ def main() -> None:
                 "n_test": int(len(split.test_idx)),
                 "train_models": [rb.model_names[i] for i in split.train_models],
                 "test_models": [rb.model_names[i] for i in split.test_models],
+                "knn_k": int(chosen_knn_k),
                 "kmeans_k": int(chosen_k),
             }
         )
