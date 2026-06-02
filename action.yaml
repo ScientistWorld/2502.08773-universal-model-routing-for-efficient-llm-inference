@@ -2,4 +2,4 @@ action: done
 gpus: 0
 test: false
 milestone: core_claim
-notes: "Core claim supported: UniRoute K-Means RouterBench dynamic-pool area=0.7067 beats K-NN area=0.6900 and ZeroRouter area=0.6573, with lower qnc than both baselines; split train/test scores also populated."
+notes: "Packaging audit passed: download.sh fetches RouterBench from a public HF URL, paths line up, and no shared/ references were found."
