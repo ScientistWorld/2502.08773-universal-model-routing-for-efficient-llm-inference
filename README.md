@@ -58,12 +58,14 @@ The primary claim is that cluster-based UniRoute improves the quality-cost defer
 The evaluation uses precomputed per-prompt binary correctness and per-prompt model costs. A router is scored by sweeping a cost-quality tradeoff parameter and measuring:
 
 - `area50`: area under the quality versus relative-cost deferral curve up to 50% relative cost. Higher is better.
+- `area25`: area under the quality versus relative-cost deferral curve up to 25% relative cost. Higher is better.
 - `area`: area under the full quality versus relative-cost deferral curve. Higher is better.
+- `quality_at_25` and `quality_at_75`: interpolated answer quality at 25% and 75% relative cost. Higher is better.
 - `qnc`: quality-neutral cost, the minimum relative cost at which the routed system matches the best single test model's quality. Lower is better.
 
 ## Baselines and Targets
 
-Reference targets come from the paper's RouterBench dynamic-pool result in Figure 2. The main baselines are an input-agnostic zero router and a nearest-neighbor router. The proposed target is the cluster-based dynamic router.
+Reference targets come from the paper's RouterBench dynamic-pool result in Figure 2. The benchmark includes input-agnostic and nearest-neighbor routing baselines for comparison, but any method that emits the expected routing-curve artifact can be evaluated.
 
 ## Evaluation Protocol
 
@@ -239,6 +241,33 @@ Examples are split into train, validation, and test portions. Candidate LLMs are
 - Fixed the `area50` evaluator to match the paper's partial-area convention and regenerated `scoring/scores.json`.
 - Validated the package in CPU job `94a40927-078`; `scripts/run.sh` smoke-tested baseline-only routing, restored full method scores, and passed `python validate.py --compare`.
 - Final reproduced RouterBench dynamic-pool result supports the core claim: UniRoute K-Means full `area` is 0.707 versus 0.690 for K-NN and 0.657 for ZeroRouter.
+
+</details>
+
+### Iteration 8: gpt-5.5 (verifier)
+- **Milestone**: `core_claim` | **Status**: done
+- **Working time**: 4m | **GPU**: 0.0h
+
+<details>
+<summary>Progress Log</summary>
+
+### [2026-06-02 06:35] - core_claim
+- Implemented UniRoute K-Means for dynamic LLM-pool routing on RouterBench using disjoint train/test model pools.
+- Completed CPU jobs that generated routing curves and validated `scoring/scores.json`; UniRoute K-Means improves reproduced full-area cost-quality performance over ZeroRouter and K-NN.
+- Scoped reproduction to RouterBench because the paper's proprietary Gecko embeddings are unavailable; the method computation is preserved with TF-IDF prompt embeddings.
+
+### [2026-06-02 06:37] - core_claim
+- Fixed the `area50` evaluator to match the paper's partial-area convention and regenerated `scoring/scores.json`.
+- Validated the package in CPU job `94a40927-078`; `scripts/run.sh` smoke-tested baseline-only routing, restored full method scores, and passed `python validate.py --compare`.
+- Final reproduced RouterBench dynamic-pool result supports the core claim: UniRoute K-Means full `area` is 0.707 versus 0.690 for K-NN and 0.657 for ZeroRouter.
+
+### [2026-06-02 06:55] - core_claim
+- Expanded `scoring/scores.json` to include every declared auxiliary metric: `area25`, `quality_at_25`, and `quality_at_75`.
+- Local `python validate.py --compare` passed after the scoring completeness update; the milestone remains `core_claim`.
+
+### [2026-06-02 07:05] - core_claim
+- Final verification passed after fixing method-agnostic evaluation wording, making top-level scoring enumerate arbitrary method keys, and cleaning generated job artifacts.
+- `python validate.py --compare` passed with train/test evaluator artifacts present and independent.
 
 </details>
 
