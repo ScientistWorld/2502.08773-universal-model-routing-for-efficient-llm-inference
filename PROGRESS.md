@@ -60,9 +60,11 @@ Evaluator audit on 2026-06-02 found that `area50` was being normalized by the wi
 
 The corrected `area50` values are now on the same scale as Figure 2. The core claim remains supported by UniRoute K-Means outperforming ZeroRouter and K-NN on the primary full-area metric.
 
+Job `94a40927-078` validated the final package in the compute container. It smoke-tested `scripts/baseline.sh`, restored full-method scores from `outputs/routerbench_curves.json`, and passed `python validate.py --compare` with the corrected scores above. This is the final accepted score file for the reproduction.
+
 ## Remaining
 
-Future work to improve beyond `core_claim` should focus on replacing TF-IDF with a stronger public frozen embedding model or tuning the LearnedMap training objective. The current environment is complete for K-Means dynamic-pool evaluation.
+Future work to improve beyond `core_claim` should focus on replacing TF-IDF with a stronger public frozen embedding model, adding the paper's other datasets, or tuning the LearnedMap training objective. The current environment is complete for K-Means dynamic-pool evaluation on RouterBench.
 
 ## Issues
 
