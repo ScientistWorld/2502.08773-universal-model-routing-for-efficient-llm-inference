@@ -49,6 +49,8 @@ Job `aa1fd9c6-27f` validated the MLP LearnedMap implementation:
 
 This remained below K-NN and ZeroRouter on the primary area metric. The final milestone remains `core_claim`, based on the successful K-Means reproduction.
 
+Evaluator audit on 2026-06-02 found that `area50` was being normalized by the width of the first half of the cost range. The paper reports the partial area over `[0, 0.5]`, not the average quality on that interval, so `eval/score_curves.py` now uses unnormalized trapezoidal area for both `area50` and full `area`. Full `area` is unchanged because its interval width is 1. A CPU validation job is being submitted to regenerate `scoring/scores.json` from the existing routing curves with this corrected scale.
+
 ## Remaining
 
 Future work to improve beyond `core_claim` should focus on replacing TF-IDF with a stronger public frozen embedding model or tuning the LearnedMap training objective. The current environment is complete for K-Means dynamic-pool evaluation.
@@ -62,6 +64,8 @@ Job `e842b50e-69c` exposed an import-path bug in the shell entrypoints. This has
 LearnedMap did not reproduce the paper's secondary result under the local TF-IDF embedding replacement. Both linear and two-hidden-layer MLP variants ran and validated, but neither exceeded K-NN.
 
 Continuation audit found that the ZeroRouter baseline was implemented as an input-agnostic best-single-model plug-in rule. This has been fixed to implement the paper's Pareto-random validation-budget baseline from Appendix D, and job `90913cf1-66c` regenerated the scores successfully.
+
+Local `bash scripts/evaluate.sh` could not run on the login node because the bare local Python does not have `numpy`; the compute container has the dependencies from `environment/setup.sh`, so validation is being done as a CPU job.
 
 ## Deviations from Paper
 

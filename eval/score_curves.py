@@ -28,7 +28,7 @@ def _summarize_trial(curve):
     def area(limit):
         grid = np.linspace(0.0, limit, 201)
         interp = np.interp(grid, uniq_rel, uniq_quality, left=uniq_quality[0], right=uniq_quality[-1])
-        return float(np.trapezoid(interp, grid) / limit)
+        return float(np.trapezoid(interp, grid))
 
     target_quality = float(curve[0].get("target_quality", quality.max()))
     hits = np.where(quality >= target_quality - 1e-12)[0]
