@@ -1,4 +1,4 @@
-action: submit
+action: done
 gpus: 0
 test: false
-notes: "Run evaluate_train.sh and evaluate_test.sh against existing final RouterBench curves; populate split score files."
+notes: "Even/odd RouterBench trial split; 24 train metrics, 24 test metrics; area gaps are modest while qnc shows held-out robustness pressure; no nulls or forbidden paper-agreement metrics."
