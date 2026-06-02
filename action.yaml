@@ -1,9 +1,8 @@
 # IMPORTANT: Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends. Sleeping blocks the entire pipeline.
-action: submit
+action: done
 gpus: 0
 test: true
 milestone: core_claim
-notes: "CPU validation job to rescore existing RouterBench curves with corrected area50 scaling, or regenerate curves if missing, then run validate.py --compare."
-notes: "CPU validation job to smoke-test baseline-only routing, restore full RouterBench scores with corrected area50 scaling, then run validate.py --compare."
+notes: "Validated RouterBench dynamic-pool UniRoute K-Means reproduction in job 94a40927-078; corrected scores support the core claim and all validate.py checks pass."

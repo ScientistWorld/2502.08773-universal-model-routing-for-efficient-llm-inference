@@ -15,4 +15,4 @@
 - Final reproduced RouterBench dynamic-pool result supports the core claim: UniRoute K-Means full `area` is 0.707 versus 0.690 for K-NN and 0.657 for ZeroRouter.
 
 ## Stop Justification
-- Completed at milestone `core_claim`. The reusable environment is packaged and validated for the RouterBench dynamic-pool reproduction; higher milestones would require adding additional paper datasets or replacing the unavailable Gecko embeddings with a stronger public embedder.
+- Completed at milestone `core_claim`.
