@@ -2,36 +2,23 @@
 
 ## What Works
 
-<!-- What has been successfully reproduced so far. -->
+Implemented a RouterBench dynamic-pool reproduction of UniRoute K-Means. The method loads precomputed LLM correctness/cost tables, splits prompts and LLMs, computes prompt clusters, represents unseen test LLMs by per-cluster validation errors, and emits deferral curves. Evaluation reads those curves and writes `scoring/scores.json`.
 
 ## Results
 
-<!-- Reproduced numbers compared to the paper's reported numbers. -->
+A tiny local smoke run on 600 examples and 1 trial completed successfully. It showed UniRoute K-Means above ZeroRouter and K-NN on area, but this smoke run is not the submitted score.
+
+The submitted CPU job runs 8 trials on 12,000 examples and will produce the official `scores.json`.
 
 ## Remaining
 
-<!-- What still needs to be done to reach higher milestones. -->
+Analyze the submitted job results and, if they support the central RouterBench dynamic-pool claim, update the milestone to `core_claim`. If results are weak, tune the embedding or cluster selection and resubmit.
 
 ## Issues
 
-<!-- Blockers, bugs, or difficulties encountered. -->
+The paper used Gecko 1B prompt embeddings, which are not publicly downloadable in this environment. The reproduction uses TF-IDF embeddings while preserving the UniRoute routing algorithm.
 
 ## Deviations from Paper
 
-<!-- Do not edit this section unless you deviated from the paper's original setup.
-     For each deviation, document: what the paper used, what you substituted, and why.
-
-     ACCEPTABLE deviations (data/resource/scale substitutions — milestones still valid):
-       - Replaced a proprietary dataset with a public one
-       - Used a smaller model of the same architecture
-       - Scaled down training (fewer epochs, smaller batch)
-       - Used a different library for the same algorithm
-
-     UNACCEPTABLE deviations (algorithm substitutions — milestones above 'none' are void):
-       - Replaced the paper's algorithm with a fundamentally different one
-       - Wrote a generic model trained to approximate the method's outputs
-         instead of implementing the method's computational steps
-
-     The test: could someone reading your code identify which algorithm from
-     the paper you implemented? If not, you replaced the method. -->
-
+- Paper: Gecko 1B 768-dimensional prompt embeddings. Reproduction: local TF-IDF prompt embeddings. Reason: Gecko is proprietary/unavailable for a self-contained public reproduction.
+- Paper: 400 independent trials. Reproduction job: 8 trials for the first compute submission. Reason: scaled down to keep the initial job quick while preserving the train/validation/test and model-pool procedure.

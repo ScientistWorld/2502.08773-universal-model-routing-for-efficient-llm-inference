@@ -90,6 +90,7 @@ codex/
 claude_code/
 AGENTS.md
 CLAUDE.md
+.git-shims/
 
 # Python package / build directories (agents install under many names)
 .python_packages/

@@ -1,0 +1,20 @@
+{
+  "experiments": {
+    "routerbench_dynamic": {
+      "description": "Dynamic LLM-pool routing on RouterBench, Figure 2 top.",
+      "weight": 1.0,
+      "primary_metric": "area",
+      "metrics": {
+        "area50": {"higher_is_better": true, "coefficient": 0.5},
+        "area": {"higher_is_better": true, "coefficient": 1.0},
+        "qnc": {"higher_is_better": false, "coefficient": -0.3}
+      },
+      "results": {
+        "zero_router": {"type": "baseline", "area50": 0.320, "area": 0.689, "qnc": 0.999},
+        "knn": {"type": "baseline", "area50": 0.328, "area": 0.707, "qnc": 0.997},
+        "uniroute_kmeans": {"type": "proposed", "area50": 0.332, "area": 0.712, "qnc": 0.994},
+        "uniroute_learnedmap": {"type": "proposed", "area50": 0.331, "area": 0.711, "qnc": 0.996}
+      }
+    }
+  }
+}
