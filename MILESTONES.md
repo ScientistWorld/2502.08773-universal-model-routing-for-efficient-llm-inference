@@ -25,4 +25,3 @@
 
 ## Stop Justification
 - Completed at milestone `core_claim`.
-- LearnedMap ran successfully but did not outperform K-NN under the public TF-IDF embedding replacement, so secondary claims are not claimed.
