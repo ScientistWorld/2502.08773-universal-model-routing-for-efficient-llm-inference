@@ -1,5 +1,5 @@
-action: submit
+action: done
 gpus: 0
-test: true
+test: false
 milestone: core_claim
-notes: "CPU validation job to regenerate RouterBench scores after final-verification cleanup and validation-based K-NN baseline tuning."
+notes: "Final verification passed after CPU score regeneration; gym is ready at core_claim."

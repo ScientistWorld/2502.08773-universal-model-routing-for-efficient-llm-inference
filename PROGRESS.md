@@ -75,6 +75,17 @@ Continuation work on 2026-06-02 tightened the K-NN baseline by adding the paper'
 
 Final verification on 2026-06-02 cleaned the from-scratch-facing documentation so it describes the problem, constraints, and artifact interface without exposing solution mechanics. The local RouterBench pickle remains available under `data/downloads/` for jobs, and `git ls-files data/downloads` confirms only `.gitkeep` is tracked.
 
+CPU job `f62fcfdd-d4c` completed after the K-NN validation-selection change and passed `python validate.py --compare`. Refreshed results:
+
+| Method | area25 | area50 | area | quality@25 | quality@75 | QNC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ZeroRouter | 0.146 | 0.307 | 0.657 | 0.623 | 0.704 | 1.000 |
+| K-NN, validation-selected K | 0.158 | 0.329 | 0.683 | 0.662 | 0.708 | 0.735 |
+| UniRoute K-Means | 0.162 | 0.338 | 0.707 | 0.674 | 0.739 | 0.725 |
+| UniRoute LearnedMap | 0.148 | 0.307 | 0.653 | 0.615 | 0.692 | 0.882 |
+
+This is the final accepted score file. UniRoute K-Means remains above the tuned K-NN and ZeroRouter baselines on the primary `area` metric.
+
 ## Remaining
 
 Future work to improve beyond `core_claim` should focus on replacing TF-IDF with a stronger public frozen embedding model, adding the paper's other datasets, or tuning the LearnedMap training objective. The current environment is complete for K-Means dynamic-pool evaluation on RouterBench.

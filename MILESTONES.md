@@ -30,5 +30,9 @@
 - Final verification tightened method-agnostic documentation for from-scratch scientist mode and confirmed the RouterBench download artifact is local but untracked.
 - Prepared the CPU score-regeneration job so `scoring/scores.json` is refreshed after the K-NN validation-selection change.
 
+### [2026-06-02 07:25] - core_claim
+- CPU job `f62fcfdd-d4c` regenerated RouterBench scores with validation-selected K-NN and passed `python validate.py --compare` in the container.
+- Final refreshed result supports the core claim: UniRoute K-Means `area` is 0.707 versus tuned K-NN at 0.683 and ZeroRouter at 0.657.
+
 ## Stop Justification
 - Completed at milestone `core_claim`.
