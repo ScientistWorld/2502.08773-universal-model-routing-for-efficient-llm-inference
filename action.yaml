@@ -2,8 +2,8 @@
 # Once you set action to 'done', STOP immediately.
 # Do NOT sleep, poll, or wait. The system reads this file
 # only after your turn ends.
-action: pending
+action: done
 gpus: 0
 test: false
 milestone: core_claim
-notes: ""
+notes: "Improvements: added low-budget curve metrics, slice markers, artifact sanity checks, and prevented one-trial test/train collapse. Notes: curve artifact spoofing remains a runtime/design concern documented in DESIGN_NOTES.md."

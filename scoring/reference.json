@@ -5,9 +5,36 @@
       "weight": 1.0,
       "primary_metric": "area",
       "metrics": {
-        "area50": {"higher_is_better": true, "coefficient": 0.5},
-        "area": {"higher_is_better": true, "coefficient": 1.0},
-        "qnc": {"higher_is_better": false, "coefficient": -0.3}
+        "area25": {
+          "higher_is_better": true,
+          "coefficient": 0.35,
+          "description": "Normalized deferral-curve area over the cheapest quarter of the cost range, rewarding improvements that appear before expensive models dominate."
+        },
+        "area50": {
+          "higher_is_better": true,
+          "coefficient": 0.5,
+          "description": "Normalized deferral-curve area over the cheaper half of the cost range, matching the paper's low-budget tradeoff metric."
+        },
+        "area": {
+          "higher_is_better": true,
+          "coefficient": 1.0,
+          "description": "Normalized area under the full cost-quality deferral curve, the headline routing tradeoff metric."
+        },
+        "quality_at_25": {
+          "higher_is_better": true,
+          "coefficient": 0.25,
+          "description": "Interpolated answer quality at 25% relative cost, checking that low-cost routing gains are not hidden by aggregate area."
+        },
+        "quality_at_75": {
+          "higher_is_better": true,
+          "coefficient": 0.15,
+          "description": "Interpolated answer quality at 75% relative cost, checking that higher-budget routing still recovers strong models."
+        },
+        "qnc": {
+          "higher_is_better": false,
+          "coefficient": -0.3,
+          "description": "Relative cost needed to reach the best single-model quality in the test pool, penalizing methods that improve area while failing to preserve peak quality."
+        }
       },
       "results": {
         "zero_router": {"type": "baseline", "area50": 0.320, "area": 0.689, "qnc": 0.999},

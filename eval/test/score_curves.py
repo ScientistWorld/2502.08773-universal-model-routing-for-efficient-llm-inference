@@ -11,28 +11,39 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 from typing import Iterable
 
 
 EXPERIMENT = "routerbench_dynamic"
+SLICE = "test"
 
 
 def _selected_trials(trials: list[list[dict[str, float]]]) -> list[list[dict[str, float]]]:
     selected = [curve for idx, curve in enumerate(trials) if idx % 2 == 1]
-    if not selected and len(trials) == 1:
-        selected = [trials[0]]
     if not selected:
         raise ValueError("No held-out trials were found; emit at least two trials for test scoring.")
     return selected
 
 
 def _summarize_trial(curve: list[dict[str, float]]) -> dict[str, float]:
+    if len(curve) < 2:
+        raise ValueError("Each routing curve must contain at least two cost-quality points.")
     pairs = sorted((float(p["cost"]), float(p["quality"])) for p in curve)
     costs = [p[0] for p in pairs]
     quality = [p[1] for p in pairs]
     cmin = float(curve[0].get("cost_min", min(costs)))
     cmax = float(curve[0].get("cost_max", max(costs)))
+    if not math.isfinite(cmin) or not math.isfinite(cmax):
+        raise ValueError("Curve cost_min/cost_max must be finite.")
+    if any(not math.isfinite(y) or not (0.0 <= y <= 1.0) for y in quality):
+        raise ValueError("Curve qualities must be finite values in [0, 1].")
+    if any(
+        not math.isfinite(cost) or cost < cmin - 1e-12 or cost > cmax + 1e-12
+        for cost in costs
+    ):
+        raise ValueError("Curve costs must be finite and stay within cost_min/cost_max.")
     if cmax <= cmin:
         rel = [0.0 for _ in costs]
     else:
@@ -81,7 +92,14 @@ def _summarize_trial(curve: list[dict[str, float]]) -> dict[str, float]:
         if y >= target_quality - 1e-12:
             qnc = float(x)
             break
-    return {"area50": area(0.5), "area": area(1.0), "qnc": qnc}
+    return {
+        "area25": area(0.25),
+        "area50": area(0.5),
+        "area": area(1.0),
+        "quality_at_25": interp_at(0.25),
+        "quality_at_75": interp_at(0.75),
+        "qnc": qnc,
+    }
 
 
 def summarize_method(trials: list[list[dict[str, float]]]) -> dict[str, float]:
@@ -131,12 +149,15 @@ def main() -> None:
     for method_name in method_names:
         metrics = summarize_method(curves["methods"][method_name])
         results[method_name] = {
+            "area25": metrics["area25"],
             "area50": metrics["area50"],
             "area": metrics["area"],
+            "quality_at_25": metrics["quality_at_25"],
+            "quality_at_75": metrics["quality_at_75"],
             "qnc": metrics["qnc"],
         }
 
-    scores = {"experiments": {EXPERIMENT: {"results": results}}}
+    scores = {"slice": SLICE, "experiments": {EXPERIMENT: {"results": results}}}
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output).write_text(json.dumps(scores, indent=2), encoding="utf-8")
 
