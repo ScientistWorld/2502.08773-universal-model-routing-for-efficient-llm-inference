@@ -55,6 +55,7 @@ def main() -> None:
         methods["zero_router"].append(
             zero_router_curve(
                 correctness[split.val_idx],
+                costs[split.val_idx],
                 correctness[split.test_idx],
                 costs[split.test_idx],
                 split.test_models,

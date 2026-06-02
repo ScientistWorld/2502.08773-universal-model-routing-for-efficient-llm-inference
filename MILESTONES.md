@@ -1,6 +1,6 @@
 # Reproduction Milestones
 
-**Current: core_claim**
+**Current: method_runs**
 
 ## Progress Log
 
@@ -13,6 +13,10 @@
 - UniRoute K-Means achieved `area=0.707`, above ZeroRouter (`0.662`) and K-NN (`0.690`) in the reproduced run.
 - The evaluation package reads method outputs and writes `scoring/scores.json`; `python validate.py --compare` passes.
 
+### [2026-06-02 06:19] - method_runs
+- Continuation audit reset the active milestone to `method_runs`.
+- Found and fixed a baseline fidelity issue: ZeroRouter now implements the paper's Pareto-random validation-budget baseline rather than a best-single-model plug-in rule.
+- Submitted a CPU recomputation job to regenerate curves and scores after the fix.
+
 ## Stop Justification
-- Completed at milestone `core_claim`.
-- LearnedMap was implemented and tested, but did not outperform K-NN under the public TF-IDF embedding replacement, so secondary claims are not claimed.
+- Pending recomputation after the continuation audit fix.

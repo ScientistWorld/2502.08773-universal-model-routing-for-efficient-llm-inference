@@ -97,10 +97,62 @@ def _curve_from_scores(
     return points
 
 
-def zero_router_curve(val_correct, test_correct, test_costs, model_ids, lambdas):
-    val_errors = 1.0 - val_correct[:, model_ids].mean(axis=0)
-    estimated = np.repeat(val_errors[None, :], test_correct.shape[0], axis=0)
-    return _curve_from_scores(estimated, test_correct, test_costs, model_ids, lambdas)
+def zero_router_curve(val_correct, val_costs, test_correct, test_costs, model_ids, lambdas):
+    """Pareto-random input-agnostic router from Appendix D.
+
+    For each budget, choose the one- or two-model mixture that maximizes
+    validation quality subject to the validation cost budget, then report its
+    expected test quality and cost. This baseline deliberately ignores prompts.
+    """
+    val_model_quality = val_correct[:, model_ids].mean(axis=0)
+    val_model_cost = val_costs[:, model_ids].mean(axis=0)
+    test_model_quality = test_correct[:, model_ids].mean(axis=0)
+    test_model_cost = test_costs[:, model_ids].mean(axis=0)
+    cost_min = float(np.min(test_model_cost))
+    cost_max = float(np.max(test_model_cost))
+    target_quality = float(np.max(test_model_quality))
+
+    budget_min = float(np.min(val_model_cost))
+    budget_max = float(np.max(val_model_cost))
+    budgets = np.linspace(budget_min, budget_max, max(2, len(lambdas)))
+    points = []
+    for budget in budgets:
+        best_quality = -np.inf
+        best_test_quality = 0.0
+        best_test_cost = 0.0
+        for lo in range(len(model_ids)):
+            for hi in range(len(model_ids)):
+                c_lo = val_model_cost[lo]
+                c_hi = val_model_cost[hi]
+                if c_lo > budget or c_hi < budget or c_lo > c_hi:
+                    continue
+                if np.isclose(c_lo, c_hi):
+                    alpha_hi = 0.0
+                else:
+                    alpha_hi = (budget - c_lo) / (c_hi - c_lo)
+                alpha_hi = float(np.clip(alpha_hi, 0.0, 1.0))
+                quality = (1.0 - alpha_hi) * val_model_quality[lo] + alpha_hi * val_model_quality[hi]
+                if quality > best_quality:
+                    best_quality = quality
+                    best_test_quality = (
+                        (1.0 - alpha_hi) * test_model_quality[lo]
+                        + alpha_hi * test_model_quality[hi]
+                    )
+                    best_test_cost = (
+                        (1.0 - alpha_hi) * test_model_cost[lo]
+                        + alpha_hi * test_model_cost[hi]
+                    )
+        points.append(
+            {
+                "lambda": float(budget),
+                "quality": float(best_test_quality),
+                "cost": float(best_test_cost),
+                "cost_min": cost_min,
+                "cost_max": cost_max,
+                "target_quality": target_quality,
+            }
+        )
+    return points
 
 
 def knn_curve(embeddings, split: Split, correctness, costs, model_ids, k: int, lambdas):

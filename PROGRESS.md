@@ -50,6 +50,8 @@ Job `e842b50e-69c` exposed an import-path bug in the shell entrypoints. This has
 
 LearnedMap did not reproduce the paper's secondary result under the local TF-IDF embedding replacement. Both linear and two-hidden-layer MLP variants ran and validated, but neither exceeded K-NN.
 
+Continuation audit found that the ZeroRouter baseline was implemented as an input-agnostic best-single-model plug-in rule. This has been fixed to implement the paper's Pareto-random validation-budget baseline from Appendix D, and a new CPU job was submitted to regenerate scores.
+
 ## Deviations from Paper
 
 - Paper: Gecko 1B 768-dimensional prompt embeddings. Reproduction: local TF-IDF prompt embeddings. Reason: Gecko is proprietary/unavailable for a self-contained public reproduction.
