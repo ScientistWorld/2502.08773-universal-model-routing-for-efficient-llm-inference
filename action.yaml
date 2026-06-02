@@ -1,3 +1,8 @@
-action: done
-milestone: core_claim
-notes: "Finished at core_claim: UniRoute K-Means reproduces the dynamic-pool RouterBench claim; LearnedMap was implemented and documented but did not reproduce under TF-IDF embeddings."
+# IMPORTANT: Once you set action to 'submit' or 'done', STOP immediately.
+# Do NOT sleep, poll, or wait for jobs. The system reads this file
+# only after your turn ends. Sleeping blocks the entire pipeline.
+action: pending
+gpus: 1
+test: false
+milestone: method_runs
+notes: ""
