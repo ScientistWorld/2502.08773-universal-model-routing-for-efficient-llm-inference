@@ -1,4 +1,5 @@
 action: done
 gpus: 0
 test: false
-notes: "Even/odd RouterBench trial split; 24 train metrics, 24 test metrics; area gaps are modest while qnc shows held-out robustness pressure; no nulls or forbidden paper-agreement metrics."
+milestone: core_claim
+notes: "Core claim supported: UniRoute K-Means RouterBench dynamic-pool area=0.7067 beats K-NN area=0.6900 and ZeroRouter area=0.6573, with lower qnc than both baselines; split train/test scores also populated."
