@@ -29,5 +29,10 @@
 - The initial linear LearnedMap ran but underperformed K-NN (`area=0.666` vs. `0.690`), so no higher milestone is claimed from it.
 - Replaced the linear LearnedMap assignment map with a two-hidden-layer ReLU MLP trained through the same UniRoute BCE objective for another iteration.
 
+### [2026-06-02 06:24] - core_claim
+- Job `aa1fd9c6-27f` completed and validated the MLP LearnedMap implementation.
+- MLP LearnedMap remained below K-NN (`area=0.653` vs. `0.690`), likely due to the TF-IDF embedding replacement and reduced trial count.
+- Final packaged environment keeps the validated K-Means core claim and records LearnedMap as an attempted but unreproduced secondary result.
+
 ## Stop Justification
-- Not stopped. A follow-up CPU job is being submitted to test the corrected MLP LearnedMap.
+- Stopped at `core_claim`. The central UniRoute K-Means dynamic-pool claim is reproduced and the gym is packaged; two LearnedMap iterations ran but did not support a higher milestone under the available public embedding replacement.

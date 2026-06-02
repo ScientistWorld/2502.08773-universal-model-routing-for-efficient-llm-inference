@@ -30,15 +30,25 @@ Job `da1d75f8-820` added the first LearnedMap implementation. It validated succe
 
 Because this is below K-NN, it is not counted as a secondary-claim reproduction. The implementation has been revised to a two-hidden-layer ReLU MLP assignment map for the next run.
 
+Job `aa1fd9c6-27f` validated the MLP LearnedMap implementation:
+
+| Method | area50 | area | QNC |
+| --- | ---: | ---: | ---: |
+| UniRoute LearnedMap, MLP | 0.615 | 0.653 | 0.882 |
+
+This remained below K-NN and ZeroRouter on the primary area metric. The final milestone remains `core_claim`, based on the successful K-Means reproduction.
+
 ## Remaining
 
-Run the revised MLP UniRoute LearnedMap variant and compare it to K-Means, K-NN, and ZeroRouter. If it runs and remains competitive on the same RouterBench dynamic setting, update to `core_claim_plus` or `secondary_claims` depending on the result.
+Future work to improve beyond `core_claim` should focus on replacing TF-IDF with a stronger public frozen embedding model or tuning the LearnedMap training objective. The current environment is complete for K-Means dynamic-pool evaluation.
 
 ## Issues
 
 The paper used Gecko 1B prompt embeddings, which are not publicly downloadable in this environment. The reproduction uses TF-IDF embeddings while preserving the UniRoute routing algorithm.
 
 Job `e842b50e-69c` exposed an import-path bug in the shell entrypoints. This has been fixed by using package module invocations and exporting the workspace root as `PYTHONPATH`.
+
+LearnedMap did not reproduce the paper's secondary result under the local TF-IDF embedding replacement. Both linear and two-hidden-layer MLP variants ran and validated, but neither exceeded K-NN.
 
 ## Deviations from Paper
 
