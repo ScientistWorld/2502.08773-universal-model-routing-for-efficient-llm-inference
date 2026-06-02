@@ -1,6 +1,6 @@
 # Reproduction Milestones
 
-**Current: method_runs**
+**Current: core_claim**
 
 ## Progress Log
 
@@ -18,5 +18,11 @@
 - Found and fixed a baseline fidelity issue: ZeroRouter now implements the paper's Pareto-random validation-budget baseline rather than a best-single-model plug-in rule.
 - Submitted a CPU recomputation job to regenerate curves and scores after the fix.
 
+### [2026-06-02 06:29] - core_claim
+- Job `90913cf1-66c` completed successfully after the ZeroRouter fix and passed `python validate.py --compare`.
+- Corrected reproduced results: ZeroRouter `area=0.657`, K-NN `area=0.690`, UniRoute K-Means `area=0.707`.
+- UniRoute K-Means remains above both dynamic-pool baselines on the primary area metric, restoring the core claim.
+
 ## Stop Justification
-- Pending recomputation after the continuation audit fix.
+- Completed at milestone `core_claim`.
+- LearnedMap ran successfully but did not outperform K-NN under the public TF-IDF embedding replacement, so secondary claims are not claimed.

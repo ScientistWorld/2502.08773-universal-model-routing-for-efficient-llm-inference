@@ -22,6 +22,17 @@ Job `71cc621a-bef` reran 8 trials on 12,000 RouterBench examples and passed `pyt
 
 This supports the core claim that UniRoute improves the cost-quality deferral curve in the dynamic unseen-LLM-pool setting.
 
+Continuation job `90913cf1-66c` reran the same 8-trial experiment after fixing ZeroRouter to match the paper's Pareto-random baseline. It passed `python validate.py --compare` with:
+
+| Method | area50 | area | QNC |
+| --- | ---: | ---: | ---: |
+| ZeroRouter | 0.613 | 0.657 | 1.000 |
+| K-NN | 0.660 | 0.690 | 0.753 |
+| UniRoute K-Means | 0.675 | 0.707 | 0.725 |
+| UniRoute LearnedMap | 0.615 | 0.653 | 0.882 |
+
+The corrected baseline leaves the core claim intact: UniRoute K-Means has the strongest reproduced primary area metric among the dynamic-pool methods.
+
 Job `da1d75f8-820` added the first LearnedMap implementation. It validated successfully but the linear assignment map was weak:
 
 | Method | area50 | area | QNC |
@@ -50,7 +61,7 @@ Job `e842b50e-69c` exposed an import-path bug in the shell entrypoints. This has
 
 LearnedMap did not reproduce the paper's secondary result under the local TF-IDF embedding replacement. Both linear and two-hidden-layer MLP variants ran and validated, but neither exceeded K-NN.
 
-Continuation audit found that the ZeroRouter baseline was implemented as an input-agnostic best-single-model plug-in rule. This has been fixed to implement the paper's Pareto-random validation-budget baseline from Appendix D, and a new CPU job was submitted to regenerate scores.
+Continuation audit found that the ZeroRouter baseline was implemented as an input-agnostic best-single-model plug-in rule. This has been fixed to implement the paper's Pareto-random validation-budget baseline from Appendix D, and job `90913cf1-66c` regenerated the scores successfully.
 
 ## Deviations from Paper
 

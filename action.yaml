@@ -1,8 +1,8 @@
 # IMPORTANT: Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends. Sleeping blocks the entire pipeline.
-action: submit
+action: done
 gpus: 0
 test: false
-milestone: method_runs
-notes: "Continuation audit fixed ZeroRouter to the paper's Pareto-random baseline. CPU job reruns the 8-trial RouterBench dynamic-pool experiment and validation to determine whether core_claim is restored."
+milestone: core_claim
+notes: "Job 90913cf1-66c reran the corrected RouterBench dynamic-pool experiment and passed validation. UniRoute K-Means area=0.707 exceeds ZeroRouter area=0.657 and K-NN area=0.690, restoring core_claim."
