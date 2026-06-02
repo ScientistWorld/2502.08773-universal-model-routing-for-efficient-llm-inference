@@ -1,5 +1,5 @@
-action: submit
+action: done
 gpus: 0
-test: true
+test: false
 milestone: core_claim
-notes: "CPU package-check job after scoring completeness update: re-evaluate existing RouterBench curves, smoke-test baseline entrypoint, and run validate.py --compare."
+notes: "Final verification passed; gym is ready at core_claim with reusable method-agnostic scoring."

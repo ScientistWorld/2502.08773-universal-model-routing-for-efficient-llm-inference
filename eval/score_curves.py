@@ -85,17 +85,12 @@ def main() -> None:
 
     curves = json.loads(Path(args.curves).read_text(encoding="utf-8"))
     results = {}
-    name_map = {
-        "zero_router": "zero_router",
-        "knn": "knn",
-        "uniroute_kmeans": "uniroute_kmeans",
-        "uniroute_learnedmap": "uniroute_learnedmap",
-    }
-    for source_name, target_name in name_map.items():
-        if source_name not in curves["methods"]:
-            continue
-        metrics = summarize_method(curves["methods"][source_name])
-        results[target_name] = {
+    methods = curves.get("methods")
+    if not isinstance(methods, dict) or not methods:
+        raise ValueError("Curve artifact must contain a non-empty 'methods' mapping.")
+    for method_name in sorted(methods):
+        metrics = summarize_method(methods[method_name])
+        results[method_name] = {
             "area25": metrics["area25"],
             "area50": metrics["area50"],
             "area": metrics["area"],

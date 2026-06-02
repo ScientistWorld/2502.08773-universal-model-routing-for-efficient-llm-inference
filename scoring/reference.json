@@ -8,17 +8,17 @@
         "area25": {
           "higher_is_better": true,
           "coefficient": 0.35,
-          "description": "Normalized deferral-curve area over the cheapest quarter of the cost range, rewarding improvements that appear before expensive models dominate."
+          "description": "Deferral-curve area over the cheapest quarter of the relative cost range, rewarding improvements that appear before expensive models dominate."
         },
         "area50": {
           "higher_is_better": true,
           "coefficient": 0.5,
-          "description": "Normalized deferral-curve area over the cheaper half of the cost range, matching the paper's low-budget tradeoff metric."
+          "description": "Deferral-curve area over the cheaper half of the relative cost range, matching the paper's low-budget tradeoff metric."
         },
         "area": {
           "higher_is_better": true,
           "coefficient": 1.0,
-          "description": "Normalized area under the full cost-quality deferral curve, the headline routing tradeoff metric."
+          "description": "Area under the full quality versus relative-cost deferral curve, the headline routing tradeoff metric."
         },
         "quality_at_25": {
           "higher_is_better": true,

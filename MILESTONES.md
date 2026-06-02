@@ -18,5 +18,9 @@
 - Expanded `scoring/scores.json` to include every declared auxiliary metric: `area25`, `quality_at_25`, and `quality_at_75`.
 - Local `python validate.py --compare` passed after the scoring completeness update; the milestone remains `core_claim`.
 
+### [2026-06-02 07:05] - core_claim
+- Final verification passed after fixing method-agnostic evaluation wording, making top-level scoring enumerate arbitrary method keys, and cleaning generated job artifacts.
+- `python validate.py --compare` passed with train/test evaluator artifacts present and independent.
+
 ## Stop Justification
 - Completed at milestone `core_claim`.
