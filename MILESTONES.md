@@ -35,4 +35,4 @@
 - Final packaged environment keeps the validated K-Means core claim and records LearnedMap as an attempted but unreproduced secondary result.
 
 ## Stop Justification
-- Stopped at `core_claim`. The central UniRoute K-Means dynamic-pool claim is reproduced and the gym is packaged; two LearnedMap iterations ran but did not support a higher milestone under the available public embedding replacement.
+- Completed at milestone `core_claim`.

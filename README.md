@@ -1,26 +1,124 @@
+# Overview
+
+- **Paper ID:** 2502.08773
+- **Title:** Universal Model Routing for Efficient LLM Inference
+- **Domain:** Efficient LLM inference / model routing
+- **TL;DR:** UniRoute routes prompts among changing pools of LLMs by representing unseen models through validation-set error features.
+
+## Short Summary
+
+The paper studies dynamic model routing, where new LLMs are available at test time and fixed-output routers cannot be reused directly. UniRoute builds a model representation from each LLM's performance on representative validation prompts and combines it with prompt features to estimate model-specific error. The cluster-based variant clusters prompts and routes by per-cluster model error plus cost.
+
+## Key Results
+
+- On RouterBench in the dynamic-pool setting, UniRoute K-Means reports `area=0.712` versus `0.707` for K-NN.
+- On EmbedLLM, UniRoute LearnedMap reports `area=0.651` versus `0.636` for K-NN.
+- On SPROUT o3-mini, UniRoute K-Means reports lower QNC than K-NN (`19.6%` versus `29.6%`).
+
+---
+
 # Problem Definition
-
-What problem does this paper address? Write this so that someone with no knowledge of the paper can understand what needs to be solved and how success is measured.
-
-Do NOT describe the paper's method or solution here — only the problem itself. Think about if a future scientist agent try to solve this problem from scratch without knowing what approach the paper took. If you leak the solution, you compromise the benchmark.
 
 ## Research Question
 
-<!-- What problem or challenge does this paper tackle? What gap in existing work does it address? -->
+How can a system route each user prompt to one model from a changing pool of candidate LLMs so that response quality remains high while average inference cost is reduced?
 
 ## Why It Matters
 
-<!-- Why is this problem important? What would a good solution enable? Make it short -->
+LLM pools change as new models appear and old models are retired. A useful router should handle newly available models without rebuilding a fixed-output router from scratch.
 
 ## Success Criteria
 
-<!-- What would a successful solution look like? What properties should it have? This is about the goal, not the paper's specific approach. Make it short -->
+A successful solution produces a cost-quality deferral curve that dominates simple input-agnostic or nearest-neighbor routing baselines on unseen test models. It should improve quality at a fixed cost and reduce the cost needed to match the best single model in the pool.
+
+---
+
+# Paper's Method
+
+## Key Contribution
+
+The paper proposes UniRoute, a dynamic-pool model router that can route among LLMs unseen during router training by representing each LLM with a feature vector derived from its validation-set errors.
+
+## Approach
+
+UniRoute represents prompts and models in a shared feature space. In the cluster-based instantiation reproduced here, training prompt embeddings are clustered. Each new test-time LLM is represented by its average validation error within each cluster. At inference time, a prompt is assigned to a cluster and the router chooses the LLM with the smallest estimated cluster error plus a cost penalty.
+
+The paper also proposes a learned cluster-assignment map that uses labels from training LLMs to produce soft cluster assignments. This reproduction includes the same UniRoute LearnedMap computation and binary cross-entropy objective with a two-hidden-layer ReLU assignment map over the local TF-IDF embeddings.
+
+## Main Claims
+
+The primary claim is that cluster-based UniRoute improves the quality-cost deferral curve for dynamic LLM pools, where test-time LLMs were not observed during router training. A secondary claim is that it can outperform K-NN routing particularly when only a small validation set is available to represent new LLMs.
+
+---
+
+# Evaluation
+
+## Metrics
+
+The evaluation uses precomputed per-prompt binary correctness and per-prompt model costs. A router is scored by sweeping a cost-quality tradeoff parameter and measuring:
+
+- `area50`: area under the quality versus relative-cost deferral curve up to 50% relative cost. Higher is better.
+- `area`: area under the full quality versus relative-cost deferral curve. Higher is better.
+- `qnc`: quality-neutral cost, the minimum relative cost at which the routed system matches the best single test model's quality. Lower is better.
+
+## Baselines and Targets
+
+Reference targets come from the paper's RouterBench dynamic-pool result in Figure 2. The main baselines are an input-agnostic zero router and a nearest-neighbor router. The proposed target is the cluster-based dynamic router.
+
+## Evaluation Protocol
+
+Examples are split into train, validation, and test portions. Candidate LLMs are split into disjoint training and testing model sets. Training model labels are available on the training data; testing model labels are available on validation data only for model representation, and test data only for evaluation. Scores are written by `scripts/evaluate.sh` from curves emitted by a method run.
+
+---
+
+# Reproduction Log
+
+### Iteration 1: gpt-5.5
+- **Milestone**: `core_claim` | **Status**: done
+- **Working time**: 14m | **GPU**: 0.0h
+- **Jobs**: 4 total (3 completed, 1 failed)
+
+<details>
+<summary>Progress Log</summary>
+
+### [2026-06-02 05:44] - none
+- Read the paper and identified UniRoute dynamic LLM routing as the core method.
+- Selected RouterBench 0-shot as the first public benchmark because it provides precomputed model correctness and cost tables.
+
+### [2026-06-02 05:55] - method_runs
+- Implemented UniRoute K-Means, ZeroRouter, and K-NN over RouterBench-style tables.
+- Implemented deferral-curve scoring with area, area50, and quality-neutral cost.
+- Ran a local smoke test on a small subset; the method executed end-to-end and wrote scores.
+
+### [2026-06-02 06:02] - method_runs
+- Reviewed failed CPU job `e842b50e-69c`; container build and package setup succeeded.
+- Diagnosed runtime failure as a missing workspace root on Python's module path when invoking `method/run_routerbench.py` directly.
+- Patched the shell entrypoints to run package modules with `PYTHONPATH=/home/user`.
+
+### [2026-06-02 06:08] - core_claim
+- Job `71cc621a-bef` completed successfully on RouterBench with 8 trials and 12,000 examples.
+- UniRoute K-Means beat ZeroRouter and K-NN on the primary deferral-curve area metric: `0.707` vs. `0.662` and `0.690`.
+- UniRoute K-Means also improved the cost-side QNC constraint in the reproduced evaluator: `0.725` vs. `0.845` and `0.753`.
+- Added the UniRoute LearnedMap variant for the next run to expand coverage within the same reported experiment.
+
+### [2026-06-02 06:15] - core_claim
+- Job `da1d75f8-820` completed and validated all four dynamic-pool methods.
+- The initial linear LearnedMap ran but underperformed K-NN (`area=0.666` vs. `0.690`), so no higher milestone is claimed from it.
+- Replaced the linear LearnedMap assignment map with a two-hidden-layer ReLU MLP trained through the same UniRoute BCE objective for another iteration.
+
+### [2026-06-02 06:24] - core_claim
+- Job `aa1fd9c6-27f` completed and validated the MLP LearnedMap implementation.
+- MLP LearnedMap remained below K-NN (`area=0.653` vs. `0.690`), likely due to the TF-IDF embedding replacement and reduced trial count.
+- Final packaged environment keeps the validated K-Means core claim and records LearnedMap as an attempted but unreproduced secondary result.
+
+</details>
+
 
 ---
 
 # Reproduction Milestones
 
-**Current: none**
+**Current: core_claim**
 
 ## Stop Justification
-- Completed at milestone `none`.
+- Completed at milestone `core_claim`.
