@@ -62,6 +62,15 @@ The corrected `area50` values are now on the same scale as Figure 2. The core cl
 
 Job `94a40927-078` validated the final package in the compute container. It smoke-tested `scripts/baseline.sh`, restored full-method scores from `outputs/routerbench_curves.json`, and passed `python validate.py --compare` with the corrected scores above. This is the final accepted score file for the reproduction.
 
+Scoring completeness audit on 2026-06-02 added all declared auxiliary metrics to `scoring/scores.json`. The evaluator now reports `area25`, `quality_at_25`, and `quality_at_75` in addition to `area50`, full `area`, and `qnc`. Local validation passed with UniRoute K-Means still leading the reproduced dynamic RouterBench full-area metric:
+
+| Method | area25 | area50 | area | quality@25 | quality@75 | QNC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ZeroRouter | 0.146 | 0.307 | 0.657 | 0.623 | 0.704 | 1.000 |
+| K-NN | 0.157 | 0.330 | 0.690 | 0.661 | 0.721 | 0.753 |
+| UniRoute K-Means | 0.162 | 0.338 | 0.707 | 0.674 | 0.739 | 0.725 |
+| UniRoute LearnedMap | 0.148 | 0.307 | 0.653 | 0.615 | 0.692 | 0.882 |
+
 ## Remaining
 
 Future work to improve beyond `core_claim` should focus on replacing TF-IDF with a stronger public frozen embedding model, adding the paper's other datasets, or tuning the LearnedMap training objective. The current environment is complete for K-Means dynamic-pool evaluation on RouterBench.

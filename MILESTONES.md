@@ -14,5 +14,9 @@
 - Validated the package in CPU job `94a40927-078`; `scripts/run.sh` smoke-tested baseline-only routing, restored full method scores, and passed `python validate.py --compare`.
 - Final reproduced RouterBench dynamic-pool result supports the core claim: UniRoute K-Means full `area` is 0.707 versus 0.690 for K-NN and 0.657 for ZeroRouter.
 
+### [2026-06-02 06:55] - core_claim
+- Expanded `scoring/scores.json` to include every declared auxiliary metric: `area25`, `quality_at_25`, and `quality_at_75`.
+- Local `python validate.py --compare` passed after the scoring completeness update; the milestone remains `core_claim`.
+
 ## Stop Justification
 - Completed at milestone `core_claim`.

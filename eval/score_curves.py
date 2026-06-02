@@ -62,7 +62,14 @@ def _summarize_trial(curve):
         if y >= target_quality - 1e-12:
             qnc = float(x)
             break
-    return {"area50": area(0.5), "area": area(1.0), "qnc": qnc}
+    return {
+        "area25": area(0.25),
+        "area50": area(0.5),
+        "area": area(1.0),
+        "quality_at_25": float(interp_at(0.25)),
+        "quality_at_75": float(interp_at(0.75)),
+        "qnc": qnc,
+    }
 
 
 def summarize_method(trials):
@@ -89,8 +96,11 @@ def main() -> None:
             continue
         metrics = summarize_method(curves["methods"][source_name])
         results[target_name] = {
+            "area25": metrics["area25"],
             "area50": metrics["area50"],
             "area": metrics["area"],
+            "quality_at_25": metrics["quality_at_25"],
+            "quality_at_75": metrics["quality_at_75"],
             "qnc": metrics["qnc"],
         }
     scores = {"experiments": {"routerbench_dynamic": {"results": results}}}

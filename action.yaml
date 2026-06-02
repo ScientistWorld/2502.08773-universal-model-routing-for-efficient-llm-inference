@@ -1,5 +1,5 @@
-action: done
+action: submit
 gpus: 0
-test: false
+test: true
 milestone: core_claim
-notes: "Packaging audit passed: download.sh fetches RouterBench from a public HF URL, paths line up, and no shared/ references were found."
+notes: "CPU package-check job after scoring completeness update: re-evaluate existing RouterBench curves, smoke-test baseline entrypoint, and run validate.py --compare."
