@@ -30,6 +30,13 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=1729)
     parser.add_argument("--max-examples", type=int, default=8000)
     parser.add_argument("--k", type=int, default=12)
+    parser.add_argument(
+        "--methods",
+        nargs="+",
+        choices=["zero_router", "knn", "uniroute_kmeans", "uniroute_learnedmap"],
+        default=["zero_router", "knn", "uniroute_kmeans", "uniroute_learnedmap"],
+        help="Routing methods to emit. Defaults to the full reproduction set.",
+    )
     args = parser.parse_args()
 
     rb = load_routerbench(args.data)
@@ -42,61 +49,68 @@ def main() -> None:
     else:
         prompts, correctness, costs = rb.prompts, rb.correctness, rb.costs
 
-    methods = {"zero_router": [], "knn": [], "uniroute_kmeans": [], "uniroute_learnedmap": []}
+    methods = {name: [] for name in args.methods}
     trial_meta = []
     for trial in range(args.trials):
         split = make_split(len(prompts), len(rb.model_names), seed=args.seed + trial)
         _, embeddings = fit_prompt_embeddings(prompts, split.train_idx)
         test_costs = costs[split.test_idx][:, split.test_models]
         lambdas = lambda_grid(test_costs)
-        k_candidates = sorted(set([3, 6, args.k, max(3, int(np.sqrt(len(split.val_idx))))]))
-        chosen_k = tune_kmeans_k(embeddings, split, correctness, costs, k_candidates, args.seed + trial)
+        if {"uniroute_kmeans", "uniroute_learnedmap"} & set(args.methods):
+            k_candidates = sorted(set([3, 6, args.k, max(3, int(np.sqrt(len(split.val_idx))))]))
+            chosen_k = tune_kmeans_k(embeddings, split, correctness, costs, k_candidates, args.seed + trial)
+        else:
+            chosen_k = args.k
 
-        methods["zero_router"].append(
-            zero_router_curve(
-                correctness[split.val_idx],
-                costs[split.val_idx],
-                correctness[split.test_idx],
-                costs[split.test_idx],
-                split.test_models,
-                lambdas,
+        if "zero_router" in methods:
+            methods["zero_router"].append(
+                zero_router_curve(
+                    correctness[split.val_idx],
+                    costs[split.val_idx],
+                    correctness[split.test_idx],
+                    costs[split.test_idx],
+                    split.test_models,
+                    lambdas,
+                )
             )
-        )
-        methods["knn"].append(
-            knn_curve(
-                embeddings,
-                split,
-                correctness,
-                costs,
-                split.test_models,
-                k=max(1, int(np.sqrt(len(split.val_idx)))),
-                lambdas=lambdas,
+        if "knn" in methods:
+            methods["knn"].append(
+                knn_curve(
+                    embeddings,
+                    split,
+                    correctness,
+                    costs,
+                    split.test_models,
+                    k=max(1, int(np.sqrt(len(split.val_idx)))),
+                    lambdas=lambdas,
+                )
             )
-        )
-        methods["uniroute_kmeans"].append(
-            uniroute_kmeans_curve(
-                embeddings,
-                split,
-                correctness,
-                costs,
-                split.test_models,
-                n_clusters=chosen_k,
-                seed=args.seed + trial,
-                lambdas=lambdas,
+        if "uniroute_kmeans" in methods:
+            methods["uniroute_kmeans"].append(
+                uniroute_kmeans_curve(
+                    embeddings,
+                    split,
+                    correctness,
+                    costs,
+                    split.test_models,
+                    n_clusters=chosen_k,
+                    seed=args.seed + trial,
+                    lambdas=lambdas,
+                )
             )
-        )
-        methods["uniroute_learnedmap"].append(
-            uniroute_learnedmap_curve(
-                embeddings,
-                split,
-                correctness,
-                costs,
-                split.test_models,
-                n_clusters=chosen_k,
-                seed=args.seed + trial,
-                lambdas=lambdas,
+        if "uniroute_learnedmap" in methods:
+            methods["uniroute_learnedmap"].append(
+                uniroute_learnedmap_curve(
+                    embeddings,
+                    split,
+                    correctness,
+                    costs,
+                    split.test_models,
+                    n_clusters=chosen_k,
+                    seed=args.seed + trial,
+                    lambdas=lambdas,
+                )
             )
-        )
         trial_meta.append(
             {
                 "seed": args.seed + trial,

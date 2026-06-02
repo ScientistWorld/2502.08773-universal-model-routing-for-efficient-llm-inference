@@ -7,38 +7,67 @@ import argparse
 import json
 from pathlib import Path
 
-import numpy as np
-
 
 def _summarize_trial(curve):
-    costs = np.array([p["cost"] for p in curve], dtype=float)
-    quality = np.array([p["quality"] for p in curve], dtype=float)
-    order = np.argsort(costs)
-    costs = costs[order]
-    quality = quality[order]
-    cmin = float(curve[0].get("cost_min", costs.min()))
-    cmax = float(curve[0].get("cost_max", costs.max()))
+    pairs = sorted((float(p["cost"]), float(p["quality"])) for p in curve)
+    costs = [p[0] for p in pairs]
+    quality = [p[1] for p in pairs]
+    cmin = float(curve[0].get("cost_min", min(costs)))
+    cmax = float(curve[0].get("cost_max", max(costs)))
     if cmax <= cmin:
-        rel = np.zeros_like(costs)
+        rel = [0.0 for _ in costs]
     else:
-        rel = (costs - cmin) / (cmax - cmin)
-    uniq_rel, idx = np.unique(rel, return_index=True)
-    uniq_quality = quality[idx]
+        rel = [(cost - cmin) / (cmax - cmin) for cost in costs]
+
+    uniq_rel = []
+    uniq_quality = []
+    seen = set()
+    for x, y in zip(rel, quality):
+        key = round(x, 15)
+        if key not in seen:
+            seen.add(key)
+            uniq_rel.append(x)
+            uniq_quality.append(y)
+
+    def interp_at(x):
+        if x <= uniq_rel[0]:
+            return uniq_quality[0]
+        if x >= uniq_rel[-1]:
+            return uniq_quality[-1]
+        lo = 0
+        hi = len(uniq_rel) - 1
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if uniq_rel[mid] <= x:
+                lo = mid
+            else:
+                hi = mid
+        span = uniq_rel[hi] - uniq_rel[lo]
+        if span <= 0.0:
+            return uniq_quality[lo]
+        weight = (x - uniq_rel[lo]) / span
+        return uniq_quality[lo] * (1.0 - weight) + uniq_quality[hi] * weight
 
     def area(limit):
-        grid = np.linspace(0.0, limit, 201)
-        interp = np.interp(grid, uniq_rel, uniq_quality, left=uniq_quality[0], right=uniq_quality[-1])
-        return float(np.trapezoid(interp, grid))
+        grid = [limit * i / 200 for i in range(201)]
+        vals = [interp_at(x) for x in grid]
+        total = 0.0
+        for left, right, y_left, y_right in zip(grid[:-1], grid[1:], vals[:-1], vals[1:]):
+            total += (right - left) * (y_left + y_right) / 2.0
+        return float(total)
 
-    target_quality = float(curve[0].get("target_quality", quality.max()))
-    hits = np.where(quality >= target_quality - 1e-12)[0]
-    qnc = float(rel[hits[0]]) if len(hits) else 1.0
+    target_quality = float(curve[0].get("target_quality", max(quality)))
+    qnc = 1.0
+    for x, y in zip(rel, quality):
+        if y >= target_quality - 1e-12:
+            qnc = float(x)
+            break
     return {"area50": area(0.5), "area": area(1.0), "qnc": qnc}
 
 
 def summarize_method(trials):
     rows = [_summarize_trial(curve) for curve in trials]
-    return {k: float(np.mean([r[k] for r in rows])) for k in rows[0]}
+    return {k: float(sum(r[k] for r in rows) / len(rows)) for k in rows[0]}
 
 
 def main() -> None:
@@ -56,6 +85,8 @@ def main() -> None:
         "uniroute_learnedmap": "uniroute_learnedmap",
     }
     for source_name, target_name in name_map.items():
+        if source_name not in curves["methods"]:
+            continue
         metrics = summarize_method(curves["methods"][source_name])
         results[target_name] = {
             "area50": metrics["area50"],

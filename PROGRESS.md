@@ -49,7 +49,16 @@ Job `aa1fd9c6-27f` validated the MLP LearnedMap implementation:
 
 This remained below K-NN and ZeroRouter on the primary area metric. The final milestone remains `core_claim`, based on the successful K-Means reproduction.
 
-Evaluator audit on 2026-06-02 found that `area50` was being normalized by the width of the first half of the cost range. The paper reports the partial area over `[0, 0.5]`, not the average quality on that interval, so `eval/score_curves.py` now uses unnormalized trapezoidal area for both `area50` and full `area`. Full `area` is unchanged because its interval width is 1. A CPU validation job is being submitted to regenerate `scoring/scores.json` from the existing routing curves with this corrected scale.
+Evaluator audit on 2026-06-02 found that `area50` was being normalized by the width of the first half of the cost range. The paper reports the partial area over `[0, 0.5]`, not the average quality on that interval, so `eval/score_curves.py` now uses unnormalized trapezoidal area for both `area50` and full `area`. Full `area` is unchanged because its interval width is 1. Regenerated corrected scores from the existing routing curves:
+
+| Method | area50 | area | QNC |
+| --- | ---: | ---: | ---: |
+| ZeroRouter | 0.307 | 0.657 | 1.000 |
+| K-NN | 0.330 | 0.690 | 0.753 |
+| UniRoute K-Means | 0.338 | 0.707 | 0.725 |
+| UniRoute LearnedMap | 0.307 | 0.653 | 0.882 |
+
+The corrected `area50` values are now on the same scale as Figure 2. The core claim remains supported by UniRoute K-Means outperforming ZeroRouter and K-NN on the primary full-area metric.
 
 ## Remaining
 
@@ -66,6 +75,8 @@ LearnedMap did not reproduce the paper's secondary result under the local TF-IDF
 Continuation audit found that the ZeroRouter baseline was implemented as an input-agnostic best-single-model plug-in rule. This has been fixed to implement the paper's Pareto-random validation-budget baseline from Appendix D, and job `90913cf1-66c` regenerated the scores successfully.
 
 Local `bash scripts/evaluate.sh` could not run on the login node because the bare local Python does not have `numpy`; the compute container has the dependencies from `environment/setup.sh`, so validation is being done as a CPU job.
+
+The evaluator was revised to use only the Python standard library, so `scripts/evaluate.sh` now works standalone on the login node as well as in the container. `scripts/baseline.sh` was also fixed to emit only ZeroRouter and K-NN curves rather than rerunning the full proposed-method pipeline.
 
 ## Deviations from Paper
 
