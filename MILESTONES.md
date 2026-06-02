@@ -24,5 +24,10 @@
 - UniRoute K-Means also improved the cost-side QNC constraint in the reproduced evaluator: `0.725` vs. `0.845` and `0.753`.
 - Added the UniRoute LearnedMap variant for the next run to expand coverage within the same reported experiment.
 
+### [2026-06-02 06:15] - core_claim
+- Job `da1d75f8-820` completed and validated all four dynamic-pool methods.
+- The initial linear LearnedMap ran but underperformed K-NN (`area=0.666` vs. `0.690`), so no higher milestone is claimed from it.
+- Replaced the linear LearnedMap assignment map with a two-hidden-layer ReLU MLP trained through the same UniRoute BCE objective for another iteration.
+
 ## Stop Justification
-- Not stopped. A follow-up CPU job is being submitted to score the second proposed UniRoute variant.
+- Not stopped. A follow-up CPU job is being submitted to test the corrected MLP LearnedMap.

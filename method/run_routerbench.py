@@ -112,7 +112,7 @@ def main() -> None:
         "experiment": "routerbench_dynamic",
         "dataset": "withmartian/routerbench routerbench_0shot.pkl",
         "embedding_deviation": "TF-IDF replaces proprietary Gecko 1B embeddings.",
-        "learnedmap_deviation": "The learned cluster map uses the paper's BCE objective with a linear softmax map rather than the appendix MLP stack.",
+        "learnedmap_deviation": "The learned cluster map uses the paper's BCE objective with a two-hidden-layer ReLU MLP over TF-IDF embeddings; batch normalization from the appendix is omitted.",
         "model_names": rb.model_names,
         "methods": methods,
         "trials": trial_meta,

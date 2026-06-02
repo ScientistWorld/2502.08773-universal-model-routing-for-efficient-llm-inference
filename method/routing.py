@@ -179,30 +179,39 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
     return exp / exp.sum(axis=1, keepdims=True)
 
 
-def _fit_linear_learned_map(
+def _relu(x: np.ndarray) -> np.ndarray:
+    return np.maximum(x, 0.0)
+
+
+def _fit_mlp_learned_map(
     embeddings,
     train_idx: np.ndarray,
     train_errors: np.ndarray,
     train_cluster_errors: np.ndarray,
-    initial_centers: np.ndarray,
     seed: int,
     epochs: int = 5,
     batch_size: int = 64,
     learning_rate: float = 0.005,
     l2: float = 1e-4,
+    hidden_size: int = 128,
 ) -> np.ndarray:
-    """Fit the learned cluster map with the BCE objective from Section 5.2.
+    """Fit a two-hidden-layer learned cluster map with the paper's BCE loss.
 
-    The paper uses an MLP over frozen text embeddings. This reproduction keeps
-    the same UniRoute computation and loss, using a linear softmax map so the
-    environment remains lightweight and CPU-only.
+    The returned dictionary parameterizes Phi_cluster(x; theta). Predictions
+    are always combined with per-cluster LLM error vectors, matching Section 5.2.
     """
     rng = np.random.default_rng(seed)
-    theta = np.asarray(initial_centers, dtype=float).T.copy()
-    theta += rng.normal(scale=1e-3, size=theta.shape)
     x_train = embeddings[train_idx].tocsr()
     n_train = x_train.shape[0]
+    n_features = x_train.shape[1]
+    n_clusters = train_cluster_errors.shape[0]
     n_models = train_errors.shape[1]
+    w1 = rng.normal(scale=np.sqrt(2.0 / max(1, n_features)), size=(n_features, hidden_size))
+    b1 = np.zeros(hidden_size)
+    w2 = rng.normal(scale=np.sqrt(2.0 / hidden_size), size=(hidden_size, hidden_size))
+    b2 = np.zeros(hidden_size)
+    w3 = rng.normal(scale=np.sqrt(2.0 / hidden_size), size=(hidden_size, n_clusters))
+    b3 = np.zeros(n_clusters)
     eps = 1e-5
 
     for _ in range(epochs):
@@ -211,14 +220,39 @@ def _fit_linear_learned_map(
             batch_ids = order[start : start + batch_size]
             xb = x_train[batch_ids]
             yb = train_errors[batch_ids]
-            probs = _softmax(xb @ theta)
+            z1 = xb @ w1 + b1
+            h1 = _relu(z1)
+            z2 = h1 @ w2 + b2
+            h2 = _relu(z2)
+            probs = _softmax(h2 @ w3 + b3)
             pred = np.clip(probs @ train_cluster_errors, eps, 1.0 - eps)
             grad_pred = (pred - yb) / (pred * (1.0 - pred) * max(1, yb.shape[0] * n_models))
             grad_probs = grad_pred @ train_cluster_errors.T
             grad_logits = probs * (grad_probs - np.sum(grad_probs * probs, axis=1, keepdims=True))
-            grad_theta = np.asarray(xb.T.dot(grad_logits)) + l2 * theta
-            theta -= learning_rate * grad_theta
-    return theta
+            grad_w3 = h2.T @ grad_logits + l2 * w3
+            grad_b3 = grad_logits.sum(axis=0)
+            grad_h2 = grad_logits @ w3.T
+            grad_z2 = grad_h2 * (z2 > 0.0)
+            grad_w2 = h1.T @ grad_z2 + l2 * w2
+            grad_b2 = grad_z2.sum(axis=0)
+            grad_h1 = grad_z2 @ w2.T
+            grad_z1 = grad_h1 * (z1 > 0.0)
+            grad_w1 = np.asarray(xb.T.dot(grad_z1)) + l2 * w1
+            grad_b1 = grad_z1.sum(axis=0)
+
+            w3 -= learning_rate * grad_w3
+            b3 -= learning_rate * grad_b3
+            w2 -= learning_rate * grad_w2
+            b2 -= learning_rate * grad_b2
+            w1 -= learning_rate * grad_w1
+            b1 -= learning_rate * grad_b1
+    return {"w1": w1, "b1": b1, "w2": w2, "b2": b2, "w3": w3, "b3": b3}
+
+
+def _predict_mlp_cluster_probs(embeddings_subset, params: dict[str, np.ndarray]) -> np.ndarray:
+    h1 = _relu(embeddings_subset @ params["w1"] + params["b1"])
+    h2 = _relu(h1 @ params["w2"] + params["b2"])
+    return _softmax(h2 @ params["w3"] + params["b3"])
 
 
 def uniroute_learnedmap_curve(
@@ -248,12 +282,11 @@ def uniroute_learnedmap_curve(
         correctness[split.train_idx][:, split.train_models],
         n_clusters,
     )
-    theta = _fit_linear_learned_map(
+    params = _fit_mlp_learned_map(
         embeddings,
         split.train_idx,
         1.0 - correctness[split.train_idx][:, split.train_models],
         train_cluster_errors,
-        km.cluster_centers_,
         seed,
     )
 
@@ -262,7 +295,7 @@ def uniroute_learnedmap_curve(
         correctness[split.val_idx][:, model_ids],
         n_clusters,
     )
-    test_probs = _softmax(embeddings[split.test_idx] @ theta)
+    test_probs = _predict_mlp_cluster_probs(embeddings[split.test_idx], params)
     estimated = test_probs @ test_cluster_errors
     return _curve_from_scores(
         estimated,

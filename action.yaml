@@ -2,4 +2,4 @@ action: submit
 gpus: 0
 test: true
 milestone: core_claim
-notes: "Run the expanded RouterBench reproduction with the added UniRoute LearnedMap variant, then evaluate and validate all dynamic-pool methods."
+notes: "Rerun RouterBench after replacing the weak linear LearnedMap with a two-hidden-layer MLP trained by the UniRoute BCE objective."

@@ -22,9 +22,17 @@ Job `71cc621a-bef` reran 8 trials on 12,000 RouterBench examples and passed `pyt
 
 This supports the core claim that UniRoute improves the cost-quality deferral curve in the dynamic unseen-LLM-pool setting.
 
+Job `da1d75f8-820` added the first LearnedMap implementation. It validated successfully but the linear assignment map was weak:
+
+| Method | area50 | area | QNC |
+| --- | ---: | ---: | ---: |
+| UniRoute LearnedMap, linear | 0.628 | 0.666 | 0.873 |
+
+Because this is below K-NN, it is not counted as a secondary-claim reproduction. The implementation has been revised to a two-hidden-layer ReLU MLP assignment map for the next run.
+
 ## Remaining
 
-Run the added UniRoute LearnedMap variant and compare it to K-Means, K-NN, and ZeroRouter. If it runs and remains competitive on the same RouterBench dynamic setting, update to `core_claim_plus` or `secondary_claims` depending on the result.
+Run the revised MLP UniRoute LearnedMap variant and compare it to K-Means, K-NN, and ZeroRouter. If it runs and remains competitive on the same RouterBench dynamic setting, update to `core_claim_plus` or `secondary_claims` depending on the result.
 
 ## Issues
 
@@ -36,4 +44,4 @@ Job `e842b50e-69c` exposed an import-path bug in the shell entrypoints. This has
 
 - Paper: Gecko 1B 768-dimensional prompt embeddings. Reproduction: local TF-IDF prompt embeddings. Reason: Gecko is proprietary/unavailable for a self-contained public reproduction.
 - Paper: 400 independent trials. Reproduction job: 8 trials for the first compute submission. Reason: scaled down to keep the initial job quick while preserving the train/validation/test and model-pool procedure.
-- Paper: LearnedMap uses a two-hidden-layer MLP with batch normalization over Gecko embeddings. Reproduction: linear softmax learned cluster map trained with the same UniRoute BCE objective over TF-IDF embeddings. Reason: keeps the LearnedMap computation and loss while avoiding unavailable proprietary embeddings and extra deep-learning dependencies.
+- Paper: LearnedMap uses a two-hidden-layer MLP with batch normalization over Gecko embeddings. Reproduction: two-hidden-layer ReLU learned cluster map trained with the same UniRoute BCE objective over TF-IDF embeddings, omitting batch normalization. Reason: keeps the LearnedMap computation and loss while avoiding unavailable proprietary embeddings and extra deep-learning dependencies.
