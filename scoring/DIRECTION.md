@@ -10,7 +10,7 @@ Work should improve dynamic-pool routing methods that can evaluate and use previ
 
 ## Approach Scope
 
-In-scope approaches estimate per-prompt, per-model quality or loss for candidate LLMs and combine that estimate with model cost to route individual prompts. They may change prompt representations, model representations, clustering, calibration, hyperparameter selection, or the cost-quality decision rule.
+In-scope approaches estimate per-prompt, per-model quality or loss for candidate LLMs and combine that estimate with model cost to route individual prompts. They may change prompt features, candidate-model descriptors, calibration, hyperparameter selection, or the cost-quality decision rule.
 
 ## Out of Bounds
 

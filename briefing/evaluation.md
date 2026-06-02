@@ -12,8 +12,8 @@ The evaluation uses precomputed per-prompt binary correctness and per-prompt mod
 
 ## Baselines and Targets
 
-Reference targets come from the paper's RouterBench dynamic-pool result in Figure 2. The benchmark includes input-agnostic and nearest-neighbor routing baselines for comparison, but any method that emits the expected routing-curve artifact can be evaluated.
+Reference targets come from the paper's RouterBench dynamic-pool result in Figure 2. The benchmark includes simple routing baselines for comparison, but any method that emits the expected routing-curve artifact can be evaluated.
 
 ## Evaluation Protocol
 
-Examples are split into train, validation, and test portions. Candidate LLMs are split into disjoint training and testing model sets. Training model labels are available on the training data; testing model labels are available on validation data only for model representation, and test data only for evaluation. Scores are written by `scripts/evaluate.sh` from curves emitted by a method run.
+Examples are split into train, validation, and test portions. Candidate LLMs are split into disjoint training and testing model sets. Training model labels are available on the training data. Testing model outcomes may be used on validation data for pre-deployment calibration or selection, while test data is reserved only for evaluation. Scores are written by `scripts/evaluate.sh` from curves emitted by a method run.

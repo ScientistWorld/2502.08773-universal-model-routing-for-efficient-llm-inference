@@ -2,29 +2,28 @@
 
 ## Initial Assessment
 
-The workspace started at `core_claim` with a working RouterBench dynamic-routing reproduction. The core method implementation matched the paper's UniRoute computation at reduced scale: disjoint train/test LLM pools, prompt splits, validation-set model information, cost-quality curve generation, and method-agnostic curve scoring. Existing results plausibly supported the central claim: UniRoute K-Means outperformed ZeroRouter and K-NN on the reproduced full-area metric.
+The workspace starts from a justified `core_claim`: previous CPU jobs produced RouterBench dynamic-pool curves where the reproduced method improved the primary cost-quality area over simple routing baselines. The code implements the paper's routing computation at reduced scale, with the documented public-data and embedding substitutions.
+
+The current source has one pending consistency item: the K-NN baseline was updated to select its neighbor count on validation data, so `scoring/scores.json` should be regenerated before permanent final signoff.
 
 ## Issues Found
 
-- Minor: `briefing/evaluation.md`, a method-agnostic file, named the proposed cluster-based router. This leaked solution detail into from-scratch-facing documentation.
-- Minor: `eval/score_curves.py` only scored four hardcoded method keys. A future scientist emitting a new method name in the standard curve artifact would not be scored by `scripts/evaluate.sh`.
-- Cosmetic: `reference.json` described partial-area metrics as normalized, but the evaluator reports unnormalized partial areas over the requested relative-cost interval.
-- Cosmetic: tracked generated scheduler artifacts under `jobs/` were not useful gym inputs.
+- Major: `scoring/scores.json` was generated before the latest K-NN validation-selection change, so the score artifact is stale relative to the current method code.
+- Minor: `briefing/evaluation.md` contained a duplicate evaluation-protocol paragraph, including wording that hinted at solution-specific representation construction.
+- Minor: `scoring/TARGETS.md`, `scoring/CONSTRAINTS.md`, and `scoring/DIRECTION.md` included phrasing that was clearer for improve-mode agents than for from-scratch scientist agents.
+- Cosmetic: generated trajectory artifacts are deleted in the worktree and should stay out of the committed benchmark package.
 
 ## Fixes Applied
 
-- Removed the proposed-method reference from `briefing/evaluation.md` and clarified that any method emitting the expected routing-curve artifact can be evaluated.
-- Updated `eval/score_curves.py` to enumerate all methods present in the curve artifact, matching the train/test evaluators.
-- Corrected partial-area metric descriptions in `scoring/reference.json` and updated `scoring/TARGETS.md` to list all scored benefit metrics.
-- Added `jobs/` to `.gitignore` and removed tracked generated job logs.
-- Verified the RouterBench download URL with `curl -I -L`; it resolves to a 200 response for the expected 95 MB artifact.
-- Re-ran `scripts/evaluate.sh`, `scripts/evaluate_train.sh`, `scripts/evaluate_test.sh`, and `python validate.py --compare`; all checks passed.
+- Cleaned method-agnostic documentation so it describes the problem, allowed data use, constraints, and expected output artifact without exposing solution mechanics.
+- Confirmed `git ls-files data/downloads` tracks only `.gitkeep`; the local RouterBench pickle is available for jobs but not committed.
+- Verified that `scripts/run.sh` regenerates method curves and runs `python validate.py --compare` in a CPU test job.
 
 ## Final Judgment
 
-The workspace is ready to serve as a research gym. Problem/evaluation/data separation is clean, `eval/` does not import from `method/`, `scripts/download.sh` is self-contained and free of `shared/` references, and the scoring metrics reward scientific routing improvement rather than reproduction-error matching. The train/test scoring artifacts are lightweight, method-agnostic, and discriminate the reproduced methods.
+The workspace is close to ready, but final gym signoff should wait for the CPU score-regeneration job to complete with the current code. No GPU work is needed for that check.
 
 - Milestone: core_claim
-- Ready for gym use: yes
-- Confidence: high
-- Key limitation: reproduction is scoped to RouterBench with TF-IDF prompt embeddings because the paper's Gecko embeddings are unavailable.
+- Ready for gym use: partial
+- Confidence: medium
+- Key limitation: final score artifact is pending regeneration after the K-NN baseline tuning update.

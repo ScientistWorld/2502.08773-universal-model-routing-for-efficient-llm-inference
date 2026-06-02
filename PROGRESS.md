@@ -73,6 +73,8 @@ Scoring completeness audit on 2026-06-02 added all declared auxiliary metrics to
 
 Continuation work on 2026-06-02 tightened the K-NN baseline by adding the paper's validation-based K selection protocol. Instead of using a fixed square-root heuristic, each trial now selects K on validation prompts using training-model correctness labels, then evaluates the chosen K on unseen test models. A CPU job has been prepared to regenerate the 8-trial RouterBench curves with this baseline fidelity fix.
 
+Final verification on 2026-06-02 cleaned the from-scratch-facing documentation so it describes the problem, constraints, and artifact interface without exposing solution mechanics. The local RouterBench pickle remains available under `data/downloads/` for jobs, and `git ls-files data/downloads` confirms only `.gitkeep` is tracked.
+
 ## Remaining
 
 Future work to improve beyond `core_claim` should focus on replacing TF-IDF with a stronger public frozen embedding model, adding the paper's other datasets, or tuning the LearnedMap training objective. The current environment is complete for K-Means dynamic-pool evaluation on RouterBench.

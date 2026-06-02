@@ -10,4 +10,4 @@ LLM pools change as new models appear and old models are retired. A useful route
 
 ## Success Criteria
 
-A successful solution produces a cost-quality deferral curve that dominates simple input-agnostic or nearest-neighbor routing baselines on unseen test models. It should improve quality at a fixed cost and reduce the cost needed to match the best single model in the pool.
+A successful solution produces a cost-quality deferral curve that dominates simple routing baselines on unseen test models. It should improve quality at a fixed cost and reduce the cost needed to match the best single model in the pool.
