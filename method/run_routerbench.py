@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a scaled RouterBench reproduction of UniRoute K-means."""
+"""Run a scaled RouterBench reproduction of UniRoute variants."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from method.routing import (
     make_split,
     tune_kmeans_k,
     uniroute_kmeans_curve,
+    uniroute_learnedmap_curve,
     zero_router_curve,
 )
 
@@ -41,7 +42,7 @@ def main() -> None:
     else:
         prompts, correctness, costs = rb.prompts, rb.correctness, rb.costs
 
-    methods = {"zero_router": [], "knn": [], "uniroute_kmeans": []}
+    methods = {"zero_router": [], "knn": [], "uniroute_kmeans": [], "uniroute_learnedmap": []}
     trial_meta = []
     for trial in range(args.trials):
         split = make_split(len(prompts), len(rb.model_names), seed=args.seed + trial)
@@ -83,6 +84,18 @@ def main() -> None:
                 lambdas=lambdas,
             )
         )
+        methods["uniroute_learnedmap"].append(
+            uniroute_learnedmap_curve(
+                embeddings,
+                split,
+                correctness,
+                costs,
+                split.test_models,
+                n_clusters=chosen_k,
+                seed=args.seed + trial,
+                lambdas=lambdas,
+            )
+        )
         trial_meta.append(
             {
                 "seed": args.seed + trial,
@@ -99,6 +112,7 @@ def main() -> None:
         "experiment": "routerbench_dynamic",
         "dataset": "withmartian/routerbench routerbench_0shot.pkl",
         "embedding_deviation": "TF-IDF replaces proprietary Gecko 1B embeddings.",
+        "learnedmap_deviation": "The learned cluster map uses the paper's BCE objective with a linear softmax map rather than the appendix MLP stack.",
         "model_names": rb.model_names,
         "methods": methods,
         "trials": trial_meta,

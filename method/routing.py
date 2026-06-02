@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.sparse import vstack
 from sklearn.cluster import MiniBatchKMeans
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import pairwise_distances
@@ -149,6 +148,122 @@ def uniroute_kmeans_curve(
         if np.any(mask):
             cluster_errors[cluster] = val_errors[mask].mean(axis=0)
     estimated = cluster_errors[test_cluster]
+    return _curve_from_scores(
+        estimated,
+        correctness[split.test_idx],
+        costs[split.test_idx],
+        model_ids,
+        lambdas,
+    )
+
+
+def _cluster_error_table(
+    cluster_ids: np.ndarray,
+    correctness_subset: np.ndarray,
+    n_clusters: int,
+) -> np.ndarray:
+    """Average 0-1 error per cluster with global fallback for empty clusters."""
+    global_errors = 1.0 - correctness_subset.mean(axis=0)
+    cluster_errors = np.repeat(global_errors[None, :], n_clusters, axis=0)
+    errors = 1.0 - correctness_subset
+    for cluster in range(n_clusters):
+        mask = cluster_ids == cluster
+        if np.any(mask):
+            cluster_errors[cluster] = errors[mask].mean(axis=0)
+    return cluster_errors
+
+
+def _softmax(logits: np.ndarray) -> np.ndarray:
+    logits = logits - logits.max(axis=1, keepdims=True)
+    exp = np.exp(logits)
+    return exp / exp.sum(axis=1, keepdims=True)
+
+
+def _fit_linear_learned_map(
+    embeddings,
+    train_idx: np.ndarray,
+    train_errors: np.ndarray,
+    train_cluster_errors: np.ndarray,
+    initial_centers: np.ndarray,
+    seed: int,
+    epochs: int = 5,
+    batch_size: int = 64,
+    learning_rate: float = 0.005,
+    l2: float = 1e-4,
+) -> np.ndarray:
+    """Fit the learned cluster map with the BCE objective from Section 5.2.
+
+    The paper uses an MLP over frozen text embeddings. This reproduction keeps
+    the same UniRoute computation and loss, using a linear softmax map so the
+    environment remains lightweight and CPU-only.
+    """
+    rng = np.random.default_rng(seed)
+    theta = np.asarray(initial_centers, dtype=float).T.copy()
+    theta += rng.normal(scale=1e-3, size=theta.shape)
+    x_train = embeddings[train_idx].tocsr()
+    n_train = x_train.shape[0]
+    n_models = train_errors.shape[1]
+    eps = 1e-5
+
+    for _ in range(epochs):
+        order = rng.permutation(n_train)
+        for start in range(0, n_train, batch_size):
+            batch_ids = order[start : start + batch_size]
+            xb = x_train[batch_ids]
+            yb = train_errors[batch_ids]
+            probs = _softmax(xb @ theta)
+            pred = np.clip(probs @ train_cluster_errors, eps, 1.0 - eps)
+            grad_pred = (pred - yb) / (pred * (1.0 - pred) * max(1, yb.shape[0] * n_models))
+            grad_probs = grad_pred @ train_cluster_errors.T
+            grad_logits = probs * (grad_probs - np.sum(grad_probs * probs, axis=1, keepdims=True))
+            grad_theta = np.asarray(xb.T.dot(grad_logits)) + l2 * theta
+            theta -= learning_rate * grad_theta
+    return theta
+
+
+def uniroute_learnedmap_curve(
+    embeddings,
+    split: Split,
+    correctness,
+    costs,
+    model_ids,
+    n_clusters: int,
+    seed: int,
+    lambdas,
+):
+    n_clusters = max(2, min(n_clusters, len(split.train_idx), len(split.val_idx)))
+    km = MiniBatchKMeans(
+        n_clusters=n_clusters,
+        random_state=seed,
+        batch_size=1024,
+        n_init=5,
+        max_iter=100,
+    )
+    km.fit(embeddings[split.train_idx])
+    train_cluster = km.predict(embeddings[split.train_idx])
+    val_cluster = km.predict(embeddings[split.val_idx])
+
+    train_cluster_errors = _cluster_error_table(
+        train_cluster,
+        correctness[split.train_idx][:, split.train_models],
+        n_clusters,
+    )
+    theta = _fit_linear_learned_map(
+        embeddings,
+        split.train_idx,
+        1.0 - correctness[split.train_idx][:, split.train_models],
+        train_cluster_errors,
+        km.cluster_centers_,
+        seed,
+    )
+
+    test_cluster_errors = _cluster_error_table(
+        val_cluster,
+        correctness[split.val_idx][:, model_ids],
+        n_clusters,
+    )
+    test_probs = _softmax(embeddings[split.test_idx] @ theta)
+    estimated = test_probs @ test_cluster_errors
     return _curve_from_scores(
         estimated,
         correctness[split.test_idx],

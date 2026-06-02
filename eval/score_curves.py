@@ -53,6 +53,7 @@ def main() -> None:
         "zero_router": "zero_router",
         "knn": "knn",
         "uniroute_kmeans": "uniroute_kmeans",
+        "uniroute_learnedmap": "uniroute_learnedmap",
     }
     for source_name, target_name in name_map.items():
         metrics = summarize_method(curves["methods"][source_name])

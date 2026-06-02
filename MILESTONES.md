@@ -1,6 +1,6 @@
 # Reproduction Milestones
 
-**Current: method_runs**
+**Current: core_claim**
 
 ## Progress Log
 
@@ -18,5 +18,11 @@
 - Diagnosed runtime failure as a missing workspace root on Python's module path when invoking `method/run_routerbench.py` directly.
 - Patched the shell entrypoints to run package modules with `PYTHONPATH=/home/user`.
 
+### [2026-06-02 06:08] - core_claim
+- Job `71cc621a-bef` completed successfully on RouterBench with 8 trials and 12,000 examples.
+- UniRoute K-Means beat ZeroRouter and K-NN on the primary deferral-curve area metric: `0.707` vs. `0.662` and `0.690`.
+- UniRoute K-Means also improved the cost-side QNC constraint in the reproduced evaluator: `0.725` vs. `0.845` and `0.753`.
+- Added the UniRoute LearnedMap variant for the next run to expand coverage within the same reported experiment.
+
 ## Stop Justification
-- Not stopped. The fixed CPU job is being resubmitted to test the core claim.
+- Not stopped. A follow-up CPU job is being submitted to score the second proposed UniRoute variant.

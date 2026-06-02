@@ -1,5 +1,5 @@
 action: submit
 gpus: 0
 test: true
-milestone: method_runs
-notes: "Resubmit the RouterBench UniRoute CPU reproduction after fixing package imports; run 8 trials on 12k examples, evaluate, and validate scores."
+milestone: core_claim
+notes: "Run the expanded RouterBench reproduction with the added UniRoute LearnedMap variant, then evaluate and validate all dynamic-pool methods."
