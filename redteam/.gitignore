@@ -1,0 +1,5 @@
+_state/
+_cache/
+**/modified.pkl
+**/stdout.log
+**/stderr.log
