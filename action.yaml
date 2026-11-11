@@ -1,4 +1,4 @@
 action: submit
 gpus: 0
 test: false
-notes: "Redteam audit: three 8-trial reference seeds, Adam/full-KMeans improvements, clustering ablation, 13 artifact shortcuts and validity checks; unchanged no-argument hidden test."
+notes: "Execute corrected redteam runner: three reference seeds, stronger/weaker variants and unchanged no-argument hidden-test shortcut checks. Previous job ran original reproduction and supplied no audit evidence."
