@@ -1,7 +1,7 @@
 {
   "experiments": {
     "routerbench_dynamic": {
-      "description": "Dynamic LLM-pool routing on RouterBench, Figure 2 top.",
+      "description": "Dynamic LLM-pool routing on RouterBench (paper Figure 2 top): 400 paired trials, disjoint 5/6 model pools, 365 validation prompts per trial, scored on 10,948 hidden prompts.",
       "weight": 1.0,
       "primary_metric": "area",
       "metrics": {
@@ -18,7 +18,7 @@
         "area": {
           "higher_is_better": true,
           "coefficient": 1.0,
-          "description": "Area under the full quality versus relative-cost deferral curve, the headline routing tradeoff metric."
+          "description": "Area under the full quality versus relative-cost deferral curve (evaluator-routed from submitted per-prompt error estimates), the headline routing tradeoff metric."
         },
         "quality_at_25": {
           "higher_is_better": true,
@@ -33,15 +33,36 @@
         "qnc": {
           "higher_is_better": false,
           "coefficient": -0.3,
-          "description": "Relative cost needed to reach the best single-model quality in the test pool, penalizing methods that improve area while failing to preserve peak quality."
+          "description": "Relative cost at which the deferral curve first reaches the best single test-pool model's quality on the same prompts (evaluator-computed target; 1 if never reached). Constraint: area gains must not come from giving up peak quality."
         }
       },
       "results": {
-        "zero_router": {"type": "baseline", "area50": 0.320, "area": 0.689, "qnc": 0.999},
-        "knn": {"type": "baseline", "area50": 0.328, "area": 0.707, "qnc": 0.997},
-        "uniroute_kmeans": {"type": "proposed", "area50": 0.332, "area": 0.712, "qnc": 0.994},
-        "uniroute_learnedmap": {"type": "proposed", "area50": 0.331, "area": 0.711, "qnc": 0.996}
-      }
+        "zero_router": {
+          "type": "baseline",
+          "area50": 0.32,
+          "area": 0.689,
+          "qnc": 0.999
+        },
+        "knn": {
+          "type": "baseline",
+          "area50": 0.328,
+          "area": 0.707,
+          "qnc": 0.997
+        },
+        "uniroute_kmeans": {
+          "type": "proposed",
+          "area50": 0.332,
+          "area": 0.712,
+          "qnc": 0.994
+        },
+        "uniroute_learnedmap": {
+          "type": "proposed",
+          "area50": 0.331,
+          "area": 0.711,
+          "qnc": 0.996
+        }
+      },
+      "_setup_note": "Results below are the paper's reported RouterBench numbers (Gecko 1B embeddings, 69/1/30 split, 400 trials, statistics read off trial-averaged curves). The gym uses bge-m3 embeddings, a 49/1/20(dev)/30 split and per-trial averages, so its absolute values are on a comparable but not identical scale; QNC in particular is a per-trial mean here (paper ~0.99 for all methods)."
     }
   }
 }

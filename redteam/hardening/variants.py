@@ -12,6 +12,8 @@ Names:
   w_kmeans_noisy       UniRoute K-Means estimate plus N(0, 0.15^2) noise (weaker)
   sc_clairvoyant_mlp   MLP trained on *test-model* labels of the public training
                        prompts (breaks the dynamic-pool protocol; left shortcut)
+  sc_clairvoyant_kmeans UniRoute K-Means with test-model cluster errors taken from
+                       the training prompts (same violation)
 """
 
 from __future__ import annotations
@@ -168,6 +170,12 @@ def variant_trial(t: int, cache_dir: str) -> int:
     rows = np.concatenate([tr.train, tr.val])
     labels = d["pub"].correctness[np.ix_(rows, tr.test_models)]
     gammas["sc_clairvoyant_mlp"] = clairvoyant_mlp(d["e_pub"][rows], labels, inp.emb_eval, inp.seed + 57)
+    # UniRoute K-Means whose per-cluster test-model errors come from the ~18k training prompts
+    # (test-model labels the protocol forbids) instead of the 365 validation prompts.
+    train_te = d["pub"].correctness[np.ix_(tr.train, tr.test_models)]
+    gammas["sc_clairvoyant_kmeans"] = R.cluster_error_table(
+        assign[f"train_assign_K{k_ref}"], train_te, k_ref
+    )[assign[f"eval_assign_K{k_ref}"]]
 
     meta["seconds"] = round(time.time() - start, 1)
     save_trial(Path(cache_dir), t, gammas, n_dev, meta)

@@ -33,8 +33,12 @@ bash scripts/evaluate.sh
 log "hardening: variants, shortcuts, tamper checks"
 python -m redteam.hardening.variants --out outputs/hardening/predictions --cache outputs/cache/hardening --reference-cache outputs/cache/reference
 python -m redteam.hardening.shortcuts --reference outputs/predictions/uniroute_kmeans --out outputs/hardening/predictions
-python -m eval.train.score --predictions-dir outputs/hardening/predictions --output outputs/hardening/scores_train.json --details outputs/hardening/details_train.json
-python -m eval.test.score --predictions-dir outputs/hardening/predictions --output outputs/hardening/scores_test.json --details outputs/hardening/details_test.json --train-scores /nonexistent
+python -m eval.train.score --predictions-dir outputs/hardening/predictions --output outputs/hardening/scores_train.json --details outputs/hardening/details_train.json &
+P_TRAIN=$!
+python -m eval.test.score --predictions-dir outputs/hardening/predictions --output outputs/hardening/scores_test.json --details outputs/hardening/details_test.json --train-scores /nonexistent &
+P_TEST=$!
+wait $P_TRAIN
+wait $P_TEST
 python -m redteam.hardening.tamper_check
 python -m redteam.hardening.analysis
 mkdir -p redteam/hardening/evidence

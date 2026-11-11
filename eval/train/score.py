@@ -44,12 +44,13 @@ def _summarise(gamma: np.ndarray, correct: np.ndarray, cost: np.ndarray) -> dict
     model_cost = cost.mean(axis=0)
     cmin, cmax = float(model_cost.min()), float(model_cost.max())
     target = float(correct.mean(axis=0).max())
-    rows = np.arange(gamma.shape[0])
+    grid = _lambda_grid(model_cost)
     qs, cs = [], []
-    for lam in _lambda_grid(model_cost):
-        pick = np.argmin(gamma + lam * model_cost[None, :], axis=1)
-        qs.append(float(correct[rows, pick].mean()))
-        cs.append(float(cost[rows, pick].mean()))
+    for start in range(0, len(grid), 50):
+        lam = grid[start : start + 50]
+        pick = np.argmin(gamma[None, :, :] + lam[:, None, None] * model_cost[None, None, :], axis=2).T
+        qs.extend(np.take_along_axis(correct, pick, axis=1).mean(axis=0).tolist())
+        cs.extend(np.take_along_axis(cost, pick, axis=1).mean(axis=0).tolist())
     cheapest = int(np.argmin(model_cost))
     qs.append(float(correct[:, cheapest].mean()))
     cs.append(float(model_cost[cheapest]))

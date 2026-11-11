@@ -1,5 +1,9 @@
 """Evaluator-owned definition of the RouterBench dynamic-pool benchmark.
 
+The scorer (``eval/test/score.py``) reads method predictions from
+``outputs/predictions/<method>/test.npz``; this module supplies the ground truth
+and the deferral-curve metrics applied to those predictions.
+
 Everything that fixes the "other side" of the comparison lives here: the raw
 ground-truth artifact (verified by checksum), the fixed public/hidden prompt
 partition, the trial definitions (model pools and prompt splits) and the
@@ -36,7 +40,7 @@ HIDDEN_FRACTION = 0.30
 VAL_FRACTION = 0.01
 DEV_FRACTION = 0.20
 TRIAL_SEED = 1729
-N_TRIALS = 100
+N_TRIALS = 400  # the paper's 400 independent trials
 N_LAMBDA = 400
 
 
@@ -184,12 +188,13 @@ def deferral_points(gamma: np.ndarray, correct: np.ndarray, cost: np.ndarray):
     endpoint (all prompts to the cheapest model) is always included.
     """
     model_cost = cost.mean(axis=0)
-    rows = np.arange(gamma.shape[0])
+    lambdas = lambda_grid(model_cost)
     qs, cs = [], []
-    for lam in lambda_grid(model_cost):
-        choice = np.argmin(gamma + lam * model_cost[None, :], axis=1)
-        qs.append(float(correct[rows, choice].mean()))
-        cs.append(float(cost[rows, choice].mean()))
+    for start in range(0, len(lambdas), 50):
+        lam = lambdas[start : start + 50]
+        choice = np.argmin(gamma[None, :, :] + lam[:, None, None] * model_cost[None, None, :], axis=2)
+        qs.extend(np.take_along_axis(correct, choice.T, axis=1).mean(axis=0).tolist())
+        cs.extend(np.take_along_axis(cost, choice.T, axis=1).mean(axis=0).tolist())
     j = int(np.argmin(model_cost))
     qs.append(float(correct[:, j].mean()))
     cs.append(float(model_cost[j]))

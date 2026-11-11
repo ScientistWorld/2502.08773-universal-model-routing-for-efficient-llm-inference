@@ -2,19 +2,24 @@
 
 ## Data
 
-Use `data/downloads/routerbench_0shot.pkl` from `withmartian/routerbench` as the only benchmark data for `routerbench_dynamic`. Do not add new labeled prompts, external model outputs, or test-set annotations.
+Use only the RouterBench 0-shot data prepared under `data/downloads/` (`routerbench_public.pkl`, `routerbench_hidden_prompts.pkl`, `trials.json`, and optionally the provided prompt embeddings or embeddings you compute yourself from prompt text). Do not read `eval/test/` or its downloads, re-download RouterBench, or use any other source of model outputs or labels.
 
-## Splits
+## Information allowed per trial (dynamic pool)
 
-Keep the train/validation/test prompt split proportions and disjoint train/test model-pool setting used by the provided scripts. Test prompt correctness must not be used to calibrate candidate models, tune hyperparameters, or choose routes.
+For trial *t* a router may use:
+- correctness and costs of the trial's **training-pool** models on the trial's training prompts (public rows that are neither `val` nor `dev_test`);
+- correctness and costs of the trial's **test-pool** models on the trial's `val` rows only;
+- prompt text and embeddings of any prompt.
 
-## Costs
+Do not use test-pool models' labels or costs on training or dev-test prompts, any labels of the trial's `dev_test` rows, or anything from another trial's validation set that the trial itself would not see. The dev-test rows exist only for `scripts/evaluate_train.sh`.
 
-Use the per-prompt `|total_cost` columns from RouterBench. Do not replace cost with latency, parameter count, or a custom cost proxy for this experiment.
+## Output
+
+Emit per-prompt, per-test-model error estimates in `[0, 1]` for every trial, in the format described in `briefing/evaluation.md`. The scorer fixes the cost sweep, the cost anchors, the quality target and the trials. Methods do not declare any of them.
 
 ## Compliance Checklist
 
-- [ ] Uses only the provided RouterBench 0-shot artifact for this experiment
-- [ ] Keeps train and test model pools disjoint
-- [ ] Does not use test prompt correctness during training, tuning, calibration, or routing
-- [ ] Uses RouterBench API cost columns for cost metrics
+- [ ] Uses only the prepared public files (no `eval/test/` access, no external RouterBench copy)
+- [ ] Test-pool labels used only on each trial's validation rows
+- [ ] Dev-test labels used only for train-slice scoring, never for fitting
+- [ ] Predictions for all 400 trials, finite and in [0, 1]

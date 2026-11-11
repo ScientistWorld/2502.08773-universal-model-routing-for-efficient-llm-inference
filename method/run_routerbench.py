@@ -86,6 +86,7 @@ def reference_trial(t: int, cache_dir: str) -> int:
     for k, fit in state.get("kmeans_fits", {}).items():  # cluster assignments, reused by analyses
         assignments[f"val_assign_K{k}"] = fit.val_assign.astype(np.int16)
         assignments[f"eval_assign_K{k}"] = fit.eval_assign.astype(np.int16)
+        assignments[f"train_assign_K{k}"] = fit.train_assign.astype(np.int16)
     save_trial(Path(cache_dir), t, gammas, n_dev, meta, assignments)
     return t
 

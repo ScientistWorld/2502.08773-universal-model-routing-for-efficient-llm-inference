@@ -3,4 +3,4 @@ action: submit
 gpus: 1
 test: false
 milestone: core_claim
-notes: "Hardened gym: prepare hidden split + bge-m3 embeddings, smoke test, 100-trial reference rerun, paired variant/shortcut audit through the new hidden scorer"
+notes: "Final hardened run: 400 paired trials (paper's count), reference from final code, variants incl. clairvoyant K-Means, shortcuts, tamper checks"
