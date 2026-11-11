@@ -1,7 +1,8 @@
 #!/bin/bash
+# Score both slices; scoring/scores.json mirrors the hidden-test results.
 set -e
 
 cd /home/user
-export PYTHONPATH="/home/user${PYTHONPATH:+:$PYTHONPATH}"
-CURVES="${1:-outputs/routerbench_curves.json}"
-python -m eval.score_curves --curves "$CURVES" --output scoring/scores.json
+bash scripts/evaluate_train.sh
+bash scripts/evaluate_test.sh
+cp scoring/scores_test.json scoring/scores.json

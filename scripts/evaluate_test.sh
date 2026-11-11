@@ -1,10 +1,7 @@
 #!/bin/bash
+# Hidden test: score every method under outputs/predictions/ on the hidden prompts.
 set -e
 
 cd /home/user
 export PYTHONPATH="/home/user${PYTHONPATH:+:$PYTHONPATH}"
-CURVES="${1:-outputs/routerbench_curves.json}"
-python -m eval.test.score_curves \
-  --curves "$CURVES" \
-  --output scoring/scores_test.json \
-  --train-scores scoring/scores_train.json
+python -m eval.test.score --predictions-dir outputs/predictions --output scoring/scores_test.json

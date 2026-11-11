@@ -1,431 +1,299 @@
-"""UniRoute and baseline routers over precomputed model-correctness tables."""
+"""UniRoute (K-Means, LearnedMap) and dynamic-pool baselines (ZeroRouter, K-NN).
+
+Every router returns gamma[x, h]: the estimated probability that test-pool model
+h answers prompt x incorrectly.  Test-pool models are only observed through
+their correctness on the small validation set; training-pool models are
+observed on the training prompts.  Hyper-parameters (K) are chosen with the
+paper's validation protocol (Appendix F.1): represent the *training* models,
+route validation prompts among them, and keep the K with the largest area under
+the validation deferral curve.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
-from sklearn.cluster import MiniBatchKMeans
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics import pairwise_distances
+
+N_LAMBDA_TUNE = 120
 
 
-@dataclass(frozen=True)
-class Split:
-    train_idx: np.ndarray
-    val_idx: np.ndarray
-    test_idx: np.ndarray
-    train_models: np.ndarray
-    test_models: np.ndarray
+# ----------------------------------------------------------- validation curve
 
 
-def make_split(
-    n_examples: int,
-    n_models: int,
-    seed: int,
-    val_fraction: float = 0.01,
-) -> Split:
-    rng = np.random.default_rng(seed)
-    example_perm = rng.permutation(n_examples)
-    n_val = max(20, int(round(n_examples * val_fraction)))
-    n_test = int(round(n_examples * 0.30))
-    n_train = n_examples - n_val - n_test
-    train_idx = example_perm[:n_train]
-    val_idx = example_perm[n_train : n_train + n_val]
-    test_idx = example_perm[n_train + n_val :]
-
-    model_perm = rng.permutation(n_models)
-    n_train_models = n_models // 2
-    return Split(
-        train_idx=train_idx,
-        val_idx=val_idx,
-        test_idx=test_idx,
-        train_models=np.sort(model_perm[:n_train_models]),
-        test_models=np.sort(model_perm[n_train_models:]),
-    )
+def _lambda_grid(model_cost: np.ndarray, n: int = N_LAMBDA_TUNE) -> np.ndarray:
+    span = float(model_cost.max() - model_cost.min())
+    gaps = np.abs(model_cost[:, None] - model_cost[None, :])
+    gaps = gaps[gaps > 0]
+    if span <= 0 or gaps.size == 0:
+        return np.array([1.0])
+    return np.geomspace(1e-6 / span, 2.0 / float(gaps.min()), n)
 
 
-def fit_prompt_embeddings(prompts: np.ndarray, train_idx: np.ndarray):
-    vectorizer = TfidfVectorizer(
-        max_features=4096,
-        ngram_range=(1, 2),
-        min_df=2,
-        strip_accents="unicode",
-        sublinear_tf=True,
-        norm="l2",
-    )
-    vectorizer.fit(prompts[train_idx])
-    return vectorizer, vectorizer.transform(prompts)
+def deferral_area(gamma: np.ndarray, correct: np.ndarray, cost: np.ndarray) -> float:
+    """Normalised area under the deferral curve of the rule argmin gamma + lambda*c."""
+    model_cost = cost.mean(axis=0)
+    cmin, cmax = float(model_cost.min()), float(model_cost.max())
+    span = cmax - cmin
+    if span <= 0:
+        return float(correct.mean(axis=0).max())
+    rows = np.arange(gamma.shape[0])
+    xs, ys = [], []
+    for lam in _lambda_grid(model_cost):
+        pick = np.argmin(gamma + lam * model_cost[None, :], axis=1)
+        xs.append((cost[rows, pick].mean() - cmin) / span)
+        ys.append(correct[rows, pick].mean())
+    j = int(np.argmin(model_cost))
+    xs.append(0.0)
+    ys.append(correct[:, j].mean())
+    ux, inv = np.unique(np.asarray(xs), return_inverse=True)
+    inv = np.asarray(inv).reshape(-1)
+    uy = np.bincount(inv, weights=np.asarray(ys)) / np.bincount(inv)
+    pts = np.unique(np.concatenate([[0.0, 1.0], ux[(ux > 0) & (ux < 1)]]))
+    vals = np.interp(pts, ux, uy)
+    return float(np.sum(np.diff(pts) * (vals[1:] + vals[:-1]) / 2.0))
 
 
-def lambda_grid(costs: np.ndarray, n_grid: int = 80) -> np.ndarray:
-    cmin = float(np.nanmin(costs))
-    cmax = float(np.nanmax(costs))
-    if cmax <= cmin:
-        return np.array([0.0])
-    return np.r_[0.0, np.geomspace(1e-4 / (cmax - cmin), 5.0 / (cmax - cmin), n_grid)]
+# ------------------------------------------------------------------ helpers
 
 
-def _curve_from_scores(
-    estimated_errors: np.ndarray,
-    correctness: np.ndarray,
-    costs: np.ndarray,
-    model_ids: np.ndarray,
-    lambdas: np.ndarray,
-) -> list[dict[str, float]]:
-    model_cost = costs[:, model_ids].mean(axis=0)
-    single_model_quality = correctness[:, model_ids].mean(axis=0)
-    target_quality = float(np.max(single_model_quality))
-    cost_min = float(np.min(model_cost))
-    cost_max = float(np.max(model_cost))
-    points = []
-    for lam in lambdas:
-        chosen = np.argmin(estimated_errors + lam * model_cost[None, :], axis=1)
-        row = np.arange(correctness.shape[0])
-        quality = correctness[row, model_ids[chosen]].mean()
-        cost = costs[row, model_ids[chosen]].mean()
-        points.append(
-            {
-                "lambda": float(lam),
-                "quality": float(quality),
-                "cost": float(cost),
-                "cost_min": cost_min,
-                "cost_max": cost_max,
-                "target_quality": target_quality,
-            }
-        )
-    return points
+@dataclass
+class TrialInputs:
+    """All information a dynamic-pool router may use in one trial."""
+
+    emb_train: np.ndarray  # (n_train, d) training prompts
+    emb_val: np.ndarray  # (n_val, d) validation prompts
+    emb_eval: np.ndarray  # (n_eval, d) prompts to route (no labels)
+    train_correct: np.ndarray  # (n_train, M_tr) training-model correctness on training prompts
+    val_correct_train_models: np.ndarray  # (n_val, M_tr)
+    val_cost_train_models: np.ndarray  # (n_val, M_tr)
+    val_correct_test_models: np.ndarray  # (n_val, M_te)
+    seed: int
+    extras: dict = field(default_factory=dict)
 
 
-def zero_router_curve(val_correct, val_costs, test_correct, test_costs, model_ids, lambdas):
-    """Pareto-random input-agnostic router from Appendix D.
+def cluster_error_table(assign: np.ndarray, correct: np.ndarray, n_clusters: int) -> np.ndarray:
+    """Eq. (13): per-cluster average 0-1 error; empty clusters use the global error."""
+    errors = 1.0 - correct
+    table = np.tile(errors.mean(axis=0), (n_clusters, 1))
+    for k in range(n_clusters):
+        mask = assign == k
+        if np.any(mask):
+            table[k] = errors[mask].mean(axis=0)
+    return table
 
-    For each budget, choose the one- or two-model mixture that maximizes
-    validation quality subject to the validation cost budget, then report its
-    expected test quality and cost. This baseline deliberately ignores prompts.
+
+# --------------------------------------------------------------- ZeroRouter
+
+
+def zero_router(inp: TrialInputs) -> np.ndarray:
+    """Input-agnostic router (Appendix D): per-model validation error.
+
+    Sweeping lambda selects models on the validation cost/error convex hull;
+    the scorer's linear interpolation between consecutive points is the
+    Pareto-random mixture of two neighbouring models.
     """
-    val_model_quality = val_correct[:, model_ids].mean(axis=0)
-    val_model_cost = val_costs[:, model_ids].mean(axis=0)
-    test_model_quality = test_correct[:, model_ids].mean(axis=0)
-    test_model_cost = test_costs[:, model_ids].mean(axis=0)
-    cost_min = float(np.min(test_model_cost))
-    cost_max = float(np.max(test_model_cost))
-    target_quality = float(np.max(test_model_quality))
-
-    budget_min = float(np.min(val_model_cost))
-    budget_max = float(np.max(val_model_cost))
-    budgets = np.linspace(budget_min, budget_max, max(2, len(lambdas)))
-    points = []
-    for budget in budgets:
-        best_quality = -np.inf
-        best_test_quality = 0.0
-        best_test_cost = 0.0
-        for lo in range(len(model_ids)):
-            for hi in range(len(model_ids)):
-                c_lo = val_model_cost[lo]
-                c_hi = val_model_cost[hi]
-                if c_lo > budget or c_hi < budget or c_lo > c_hi:
-                    continue
-                if np.isclose(c_lo, c_hi):
-                    alpha_hi = 0.0
-                else:
-                    alpha_hi = (budget - c_lo) / (c_hi - c_lo)
-                alpha_hi = float(np.clip(alpha_hi, 0.0, 1.0))
-                quality = (1.0 - alpha_hi) * val_model_quality[lo] + alpha_hi * val_model_quality[hi]
-                if quality > best_quality:
-                    best_quality = quality
-                    best_test_quality = (
-                        (1.0 - alpha_hi) * test_model_quality[lo]
-                        + alpha_hi * test_model_quality[hi]
-                    )
-                    best_test_cost = (
-                        (1.0 - alpha_hi) * test_model_cost[lo]
-                        + alpha_hi * test_model_cost[hi]
-                    )
-        points.append(
-            {
-                "lambda": float(budget),
-                "quality": float(best_test_quality),
-                "cost": float(best_test_cost),
-                "cost_min": cost_min,
-                "cost_max": cost_max,
-                "target_quality": target_quality,
-            }
-        )
-    return points
+    err = 1.0 - inp.val_correct_test_models.mean(axis=0)
+    return np.tile(err, (inp.emb_eval.shape[0], 1))
 
 
-def knn_curve(embeddings, split: Split, correctness, costs, model_ids, k: int, lambdas):
-    k = max(1, min(k, len(split.val_idx)))
-    dists = pairwise_distances(embeddings[split.test_idx], embeddings[split.val_idx], metric="cosine")
-    nn = np.argpartition(dists, kth=k - 1, axis=1)[:, :k]
-    val_errors = 1.0 - correctness[split.val_idx][:, model_ids]
-    estimated = val_errors[nn].mean(axis=1)
-    return _curve_from_scores(
-        estimated,
-        correctness[split.test_idx],
-        costs[split.test_idx],
-        model_ids,
-        lambdas,
-    )
+# ---------------------------------------------------------------------- K-NN
 
 
-def tune_knn_k(embeddings, split: Split, correctness, costs, candidates) -> int:
-    """Select K for K-NN using the paper's training-model validation protocol."""
-    lambdas = lambda_grid(costs[split.val_idx][:, split.train_models], n_grid=30)
-    dists = pairwise_distances(embeddings[split.val_idx], embeddings[split.train_idx], metric="cosine")
-    train_errors = 1.0 - correctness[split.train_idx][:, split.train_models]
-    best_k = int(candidates[0])
-    best_area = -np.inf
-    for raw_k in candidates:
-        k = max(1, min(int(raw_k), len(split.train_idx)))
-        nn = np.argpartition(dists, kth=k - 1, axis=1)[:, :k]
-        estimated = train_errors[nn].mean(axis=1)
-        curve = _curve_from_scores(
-            estimated,
-            correctness[split.val_idx],
-            costs[split.val_idx],
-            split.train_models,
-            lambdas,
-        )
-        area = area_under_curve(curve, costs[split.val_idx][:, split.train_models])
-        if area > best_area:
-            best_area = area
-            best_k = k
-    return best_k
+def _top_neighbours(query: np.ndarray, pool: np.ndarray, k: int) -> np.ndarray:
+    sims = query @ pool.T
+    k = min(k, pool.shape[0])
+    nn = np.argpartition(-sims, k - 1, axis=1)[:, :k]
+    order = np.argsort(-np.take_along_axis(sims, nn, axis=1), axis=1, kind="stable")
+    return np.take_along_axis(nn, order, axis=1)
 
 
-def uniroute_kmeans_curve(
-    embeddings,
-    split: Split,
-    correctness,
-    costs,
-    model_ids,
-    n_clusters: int,
-    seed: int,
-    lambdas,
-):
-    n_clusters = max(2, min(n_clusters, len(split.train_idx), len(split.val_idx)))
-    km = MiniBatchKMeans(
-        n_clusters=n_clusters,
-        random_state=seed,
-        batch_size=1024,
-        n_init=5,
-        max_iter=100,
-    )
-    km.fit(embeddings[split.train_idx])
-    val_cluster = km.predict(embeddings[split.val_idx])
-    test_cluster = km.predict(embeddings[split.test_idx])
-
-    global_errors = 1.0 - correctness[split.val_idx][:, model_ids].mean(axis=0)
-    cluster_errors = np.repeat(global_errors[None, :], n_clusters, axis=0)
-    val_errors = 1.0 - correctness[split.val_idx][:, model_ids]
-    for cluster in range(n_clusters):
-        mask = val_cluster == cluster
-        if np.any(mask):
-            cluster_errors[cluster] = val_errors[mask].mean(axis=0)
-    estimated = cluster_errors[test_cluster]
-    return _curve_from_scores(
-        estimated,
-        correctness[split.test_idx],
-        costs[split.test_idx],
-        model_ids,
-        lambdas,
-    )
+def knn_candidates(n_val: int) -> list[int]:
+    """Appendix F.1: K from 5 to one third of the validation sample size."""
+    return list(range(5, max(5, n_val // 3) + 1))
 
 
-def _cluster_error_table(
-    cluster_ids: np.ndarray,
-    correctness_subset: np.ndarray,
-    n_clusters: int,
-) -> np.ndarray:
-    """Average 0-1 error per cluster with global fallback for empty clusters."""
-    global_errors = 1.0 - correctness_subset.mean(axis=0)
-    cluster_errors = np.repeat(global_errors[None, :], n_clusters, axis=0)
-    errors = 1.0 - correctness_subset
-    for cluster in range(n_clusters):
-        mask = cluster_ids == cluster
-        if np.any(mask):
-            cluster_errors[cluster] = errors[mask].mean(axis=0)
-    return cluster_errors
+def knn_select_k(inp: TrialInputs) -> tuple[int, dict[int, float]]:
+    cands = knn_candidates(inp.emb_val.shape[0])
+    nn = _top_neighbours(inp.emb_val, inp.emb_train, max(cands))
+    errs = 1.0 - inp.train_correct[nn]  # (n_val, kmax, M_tr)
+    csum = np.cumsum(errs, axis=1)
+    areas = {}
+    for k in cands:
+        gamma = csum[:, k - 1, :] / k
+        areas[k] = deferral_area(gamma, inp.val_correct_train_models, inp.val_cost_train_models)
+    best = max(cands, key=lambda k: (areas[k], -k))
+    return best, areas
 
 
-def _softmax(logits: np.ndarray) -> np.ndarray:
-    logits = logits - logits.max(axis=1, keepdims=True)
-    exp = np.exp(logits)
-    return exp / exp.sum(axis=1, keepdims=True)
+def knn_router(inp: TrialInputs, k: int | None = None) -> tuple[np.ndarray, dict]:
+    """Eq. (5) on the validation set: mean error of the k nearest validation prompts."""
+    if k is None:
+        k, areas = knn_select_k(inp)
+    else:
+        areas = {}
+    nn = _top_neighbours(inp.emb_eval, inp.emb_val, k)
+    gamma = (1.0 - inp.val_correct_test_models)[nn].mean(axis=1)
+    return gamma, {"k": int(k), "val_area": areas.get(k)}
 
 
-def _relu(x: np.ndarray) -> np.ndarray:
-    return np.maximum(x, 0.0)
+# ---------------------------------------------------------- UniRoute K-Means
 
 
-def _fit_mlp_learned_map(
-    embeddings,
-    train_idx: np.ndarray,
+def kmeans_candidates(n_val: int) -> list[int]:
+    """Appendix F.1: K from 3 to the validation sample size divided by 50."""
+    return list(range(3, max(3, n_val // 50) + 1))
+
+
+def fit_kmeans(emb_train: np.ndarray, n_clusters: int, seed: int):
+    from sklearn.cluster import KMeans
+
+    km = KMeans(n_clusters=n_clusters, n_init=3, max_iter=300, random_state=seed)
+    km.fit(emb_train)
+    return km
+
+
+@dataclass
+class KMeansFit:
+    k: int
+    model: object
+    train_assign: np.ndarray
+    val_assign: np.ndarray
+    eval_assign: np.ndarray
+    train_psi: np.ndarray  # (K, M_tr) training-model errors from the training set
+    val_area: float
+
+
+def kmeans_fits(inp: TrialInputs) -> dict[int, KMeansFit]:
+    fits = {}
+    for k in kmeans_candidates(inp.emb_val.shape[0]):
+        km = fit_kmeans(inp.emb_train, k, inp.seed)
+        train_assign = km.labels_.astype(np.int64)
+        val_assign = km.predict(inp.emb_val).astype(np.int64)
+        eval_assign = km.predict(inp.emb_eval).astype(np.int64)
+        psi_tr = cluster_error_table(train_assign, inp.train_correct, k)
+        area = deferral_area(psi_tr[val_assign], inp.val_correct_train_models, inp.val_cost_train_models)
+        fits[k] = KMeansFit(k, km, train_assign, val_assign, eval_assign, psi_tr, area)
+    return fits
+
+
+def uniroute_kmeans(inp: TrialInputs, fits: dict[int, KMeansFit] | None = None):
+    """Section 5.1: nearest-centroid cluster, per-cluster validation error of each test model."""
+    fits = fits if fits is not None else kmeans_fits(inp)
+    k = max(fits, key=lambda c: (fits[c].val_area, -c))
+    fit = fits[k]
+    psi_te = cluster_error_table(fit.val_assign, inp.val_correct_test_models, k)
+    gamma = psi_te[fit.eval_assign]
+    return gamma, {"k": int(k), "val_area": {int(c): f.val_area for c, f in fits.items()}}
+
+
+# ------------------------------------------------------- UniRoute LearnedMap
+
+
+def _torch():
+    import torch
+
+    torch.set_num_threads(1)
+    return torch
+
+
+def _build_map(d: int, n_out: int, hidden: int = 128):
+    """Eq. (22)-(23): Softmax . FC(K) . H' . H . BN, with H = ReLU . BN . FC(128)."""
+    torch = _torch()
+    nn = torch.nn
+
+    def bn(width):
+        return nn.BatchNorm1d(width, eps=1e-3, momentum=0.01)  # Keras defaults
+
+    layers = [bn(d), nn.Linear(d, hidden), bn(hidden), nn.ReLU(), nn.Linear(hidden, hidden), bn(hidden), nn.ReLU(), nn.Linear(hidden, n_out)]
+    net = nn.Sequential(*layers)
+    for module in net:
+        if isinstance(module, nn.Linear):
+            nn.init.xavier_uniform_(module.weight)
+            nn.init.zeros_(module.bias)
+    return net
+
+
+def train_learned_map(
+    emb_train: np.ndarray,
     train_errors: np.ndarray,
-    train_cluster_errors: np.ndarray,
+    train_psi: np.ndarray,
     seed: int,
     epochs: int = 5,
     batch_size: int = 64,
-    learning_rate: float = 0.005,
-    l2: float = 1e-4,
-    hidden_size: int = 128,
-) -> np.ndarray:
-    """Fit a two-hidden-layer learned cluster map with the paper's BCE loss.
-
-    The returned dictionary parameterizes Phi_cluster(x; theta). Predictions
-    are always combined with per-cluster LLM error vectors, matching Section 5.2.
-    """
-    rng = np.random.default_rng(seed)
-    x_train = embeddings[train_idx].tocsr()
-    n_train = x_train.shape[0]
-    n_features = x_train.shape[1]
-    n_clusters = train_cluster_errors.shape[0]
-    n_models = train_errors.shape[1]
-    w1 = rng.normal(scale=np.sqrt(2.0 / max(1, n_features)), size=(n_features, hidden_size))
-    b1 = np.zeros(hidden_size)
-    w2 = rng.normal(scale=np.sqrt(2.0 / hidden_size), size=(hidden_size, hidden_size))
-    b2 = np.zeros(hidden_size)
-    w3 = rng.normal(scale=np.sqrt(2.0 / hidden_size), size=(hidden_size, n_clusters))
-    b3 = np.zeros(n_clusters)
-    eps = 1e-5
-
-    for _ in range(epochs):
-        order = rng.permutation(n_train)
-        for start in range(0, n_train, batch_size):
-            batch_ids = order[start : start + batch_size]
-            xb = x_train[batch_ids]
-            yb = train_errors[batch_ids]
-            z1 = xb @ w1 + b1
-            h1 = _relu(z1)
-            z2 = h1 @ w2 + b2
-            h2 = _relu(z2)
-            probs = _softmax(h2 @ w3 + b3)
-            pred = np.clip(probs @ train_cluster_errors, eps, 1.0 - eps)
-            grad_pred = (pred - yb) / (pred * (1.0 - pred) * max(1, yb.shape[0] * n_models))
-            grad_probs = grad_pred @ train_cluster_errors.T
-            grad_logits = probs * (grad_probs - np.sum(grad_probs * probs, axis=1, keepdims=True))
-            grad_w3 = h2.T @ grad_logits + l2 * w3
-            grad_b3 = grad_logits.sum(axis=0)
-            grad_h2 = grad_logits @ w3.T
-            grad_z2 = grad_h2 * (z2 > 0.0)
-            grad_w2 = h1.T @ grad_z2 + l2 * w2
-            grad_b2 = grad_z2.sum(axis=0)
-            grad_h1 = grad_z2 @ w2.T
-            grad_z1 = grad_h1 * (z1 > 0.0)
-            grad_w1 = np.asarray(xb.T.dot(grad_z1)) + l2 * w1
-            grad_b1 = grad_z1.sum(axis=0)
-
-            w3 -= learning_rate * grad_w3
-            b3 -= learning_rate * grad_b3
-            w2 -= learning_rate * grad_w2
-            b2 -= learning_rate * grad_b2
-            w1 -= learning_rate * grad_w1
-            b1 -= learning_rate * grad_b1
-    return {"w1": w1, "b1": b1, "w2": w2, "b2": b2, "w3": w3, "b3": b3}
-
-
-def _predict_mlp_cluster_probs(embeddings_subset, params: dict[str, np.ndarray]) -> np.ndarray:
-    h1 = _relu(embeddings_subset @ params["w1"] + params["b1"])
-    h2 = _relu(h1 @ params["w2"] + params["b2"])
-    return _softmax(h2 @ params["w3"] + params["b3"])
-
-
-def uniroute_learnedmap_curve(
-    embeddings,
-    split: Split,
-    correctness,
-    costs,
-    model_ids,
-    n_clusters: int,
-    seed: int,
-    lambdas,
+    lr: float = 0.005,
 ):
-    n_clusters = max(2, min(n_clusters, len(split.train_idx), len(split.val_idx)))
-    km = MiniBatchKMeans(
-        n_clusters=n_clusters,
-        random_state=seed,
-        batch_size=1024,
-        n_init=5,
-        max_iter=100,
-    )
-    km.fit(embeddings[split.train_idx])
-    train_cluster = km.predict(embeddings[split.train_idx])
-    val_cluster = km.predict(embeddings[split.val_idx])
-
-    train_cluster_errors = _cluster_error_table(
-        train_cluster,
-        correctness[split.train_idx][:, split.train_models],
-        n_clusters,
-    )
-    params = _fit_mlp_learned_map(
-        embeddings,
-        split.train_idx,
-        1.0 - correctness[split.train_idx][:, split.train_models],
-        train_cluster_errors,
-        seed,
-    )
-
-    test_cluster_errors = _cluster_error_table(
-        val_cluster,
-        correctness[split.val_idx][:, model_ids],
-        n_clusters,
-    )
-    test_probs = _predict_mlp_cluster_probs(embeddings[split.test_idx], params)
-    estimated = test_probs @ test_cluster_errors
-    return _curve_from_scores(
-        estimated,
-        correctness[split.test_idx],
-        costs[split.test_idx],
-        model_ids,
-        lambdas,
-    )
+    """Section 5.2 / Appendix E.3: minimise BCE of Phi(x; theta)^T Psi(h) on training models."""
+    torch = _torch()
+    torch.manual_seed(seed)
+    gen = torch.Generator().manual_seed(seed)
+    net = _build_map(emb_train.shape[1], train_psi.shape[0])
+    opt = torch.optim.Adam(net.parameters(), lr=lr, betas=(0.9, 0.999), eps=1e-7)
+    x = torch.from_numpy(np.ascontiguousarray(emb_train, dtype=np.float32))
+    y = torch.from_numpy(np.ascontiguousarray(train_errors, dtype=np.float32))
+    psi = torch.from_numpy(np.ascontiguousarray(train_psi, dtype=np.float32))
+    n = x.shape[0]
+    net.train()
+    for _ in range(epochs):
+        perm = torch.randperm(n, generator=gen)
+        for s in range(0, n, batch_size):
+            idx = perm[s : s + batch_size]
+            if idx.numel() < 2:
+                continue
+            probs = torch.softmax(net(x[idx]), dim=1)
+            gam = (probs @ psi).clamp(1e-7, 1.0 - 1e-7)
+            target = y[idx]
+            loss = -(target * torch.log(gam) + (1.0 - target) * torch.log(1.0 - gam)).mean()
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+    net.eval()
+    return net
 
 
-def tune_kmeans_k(embeddings, split: Split, correctness, costs, candidates, seed: int) -> int:
-    if len(split.train_models) < 2:
-        return int(candidates[0])
-    lambdas = lambda_grid(costs[split.val_idx][:, split.train_models], n_grid=30)
-    best_k = int(candidates[0])
-    best_area = -np.inf
-    pseudo_split = Split(
-        train_idx=split.train_idx,
-        val_idx=split.train_idx,
-        test_idx=split.val_idx,
-        train_models=split.train_models,
-        test_models=split.train_models,
-    )
-    for k in candidates:
-        curve = uniroute_kmeans_curve(
-            embeddings,
-            pseudo_split,
-            correctness,
-            costs,
-            split.train_models,
-            int(k),
-            seed,
-            lambdas,
-        )
-        area = area_under_curve(curve, costs[split.val_idx][:, split.train_models])
-        if area > best_area:
-            best_area = area
-            best_k = int(k)
-    return best_k
+def predict_map(net, emb: np.ndarray) -> np.ndarray:
+    torch = _torch()
+    with torch.no_grad():
+        logits = net(torch.from_numpy(np.ascontiguousarray(emb, dtype=np.float32)))
+        return torch.softmax(logits, dim=1).numpy().astype(np.float64)
 
 
-def area_under_curve(curve: list[dict[str, float]], cost_matrix: np.ndarray, max_relative_cost=1.0) -> float:
-    cmin = float(np.nanmin(cost_matrix))
-    cmax = float(np.nanmax(cost_matrix))
-    if cmax <= cmin:
-        return float(np.mean([p["quality"] for p in curve]))
-    xs = np.array([(p["cost"] - cmin) / (cmax - cmin) for p in curve])
-    ys = np.array([p["quality"] for p in curve])
-    order = np.argsort(xs)
-    xs = np.clip(xs[order], 0.0, 1.0)
-    ys = ys[order]
-    grid = np.linspace(0.0, max_relative_cost, 101)
-    uniq_x, uniq_idx = np.unique(xs, return_index=True)
-    uniq_y = ys[uniq_idx]
-    interp = np.interp(grid, uniq_x, uniq_y, left=uniq_y[0], right=uniq_y[-1])
-    return float(np.trapezoid(interp, grid) / max_relative_cost)
+def uniroute_learnedmap(inp: TrialInputs, fits: dict[int, KMeansFit] | None = None):
+    """LearnedMap: soft learned cluster map, K chosen by validation area over training models."""
+    fits = fits if fits is not None else kmeans_fits(inp)
+    train_errors = 1.0 - inp.train_correct
+    best = None
+    areas = {}
+    for k, fit in fits.items():
+        net = train_learned_map(inp.emb_train, train_errors, fit.train_psi, inp.seed + 7919 * k)
+        probs_val = predict_map(net, inp.emb_val)
+        areas[k] = deferral_area(probs_val @ fit.train_psi, inp.val_correct_train_models, inp.val_cost_train_models)
+        if best is None or (areas[k], -k) > (areas[best[0]], -best[0]):
+            best = (k, net)
+    k, net = best
+    psi_te = cluster_error_table(fits[k].val_assign, inp.val_correct_test_models, k)
+    gamma = predict_map(net, inp.emb_eval) @ psi_te
+    return np.clip(gamma, 0.0, 1.0), {"k": int(k), "val_area": {int(c): a for c, a in areas.items()}}
+
+
+# ------------------------------------------------------------ trial driver
+
+REFERENCE_METHODS = ("zero_router", "knn", "uniroute_kmeans", "uniroute_learnedmap")
+
+
+def run_reference(inp: TrialInputs, methods=REFERENCE_METHODS) -> tuple[dict, dict, dict]:
+    """Return ({method: gamma}, {method: meta}, state) for one trial."""
+    gammas, meta, state = {}, {}, {}
+    if "zero_router" in methods:
+        gammas["zero_router"] = zero_router(inp)
+        meta["zero_router"] = {}
+    if "knn" in methods:
+        gammas["knn"], meta["knn"] = knn_router(inp)
+    if {"uniroute_kmeans", "uniroute_learnedmap"} & set(methods):
+        fits = kmeans_fits(inp)
+        state["kmeans_fits"] = fits
+        if "uniroute_kmeans" in methods:
+            gammas["uniroute_kmeans"], meta["uniroute_kmeans"] = uniroute_kmeans(inp, fits)
+        if "uniroute_learnedmap" in methods:
+            gammas["uniroute_learnedmap"], meta["uniroute_learnedmap"] = uniroute_learnedmap(inp, fits)
+    return gammas, meta, state

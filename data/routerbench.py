@@ -1,58 +1,102 @@
-"""Utilities for loading RouterBench-style precomputed LLM results."""
+"""Loaders for the method-visible RouterBench files.
+
+These files are produced by ``scripts/prepare_data.sh`` (see README):
+
+* ``data/downloads/routerbench_public.pkl``: public prompts with every model's
+  correctness score and per-prompt API cost.
+* ``data/downloads/routerbench_hidden_prompts.pkl``: hidden test prompts (text only).
+* ``data/downloads/trials.json``: per-trial model pools and public splits.
+* ``data/downloads/prompt_embeddings_bge-m3.npy``: frozen prompt embeddings,
+  public rows first, then hidden rows (L2-normalised).
+"""
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
-
-DATA_PATH = Path("data/downloads/routerbench_0shot.pkl")
+DOWNLOADS = Path("data/downloads")
+PUBLIC_PATH = DOWNLOADS / "routerbench_public.pkl"
+HIDDEN_PROMPTS_PATH = DOWNLOADS / "routerbench_hidden_prompts.pkl"
+TRIALS_PATH = DOWNLOADS / "trials.json"
+EMBEDDINGS_PATH = DOWNLOADS / "prompt_embeddings_bge-m3.npy"
+COST_SUFFIX = "|total_cost"
 
 
 @dataclass(frozen=True)
-class RouterBenchData:
+class PublicData:
+    prompt_ids: np.ndarray
     prompts: np.ndarray
     tasks: np.ndarray
-    correctness: np.ndarray
-    costs: np.ndarray
+    correctness: np.ndarray  # (n_public, n_models), quality score in [0, 1]
+    costs: np.ndarray  # (n_public, n_models), USD per prompt
     model_names: list[str]
+    hidden_prompt_ids: np.ndarray
+    hidden_prompts: np.ndarray
 
 
-def load_routerbench(path: str | Path = DATA_PATH) -> RouterBenchData:
-    """Load RouterBench 0-shot table as numeric arrays.
+@dataclass(frozen=True)
+class Trial:
+    trial: int
+    train_models: np.ndarray  # model column indices
+    test_models: np.ndarray  # model column indices, prediction column order
+    train: np.ndarray  # public row indices
+    val: np.ndarray
+    dev_test: np.ndarray  # public row indices, prediction row order (train slice)
 
-    The public pickle stores one row per prompt. Plain model-name columns contain
-    binary correctness scores; matching ``|total_cost`` columns contain API cost.
-    """
 
-    df = pd.read_pickle(path)
-    cost_suffix = "|total_cost"
-    response_suffix = "|model_response"
-    reserved = {"sample_id", "prompt", "eval_name", "oracle_model_to_route_to"}
-    model_names = [
-        c
-        for c in df.columns
-        if c not in reserved and not c.endswith(cost_suffix) and not c.endswith(response_suffix)
-    ]
-    model_names = [m for m in model_names if f"{m}{cost_suffix}" in df.columns]
-    if len(model_names) < 2:
-        raise ValueError("Expected at least two models with correctness and cost columns.")
+def load_public(downloads: Path = DOWNLOADS) -> PublicData:
+    import pandas as pd
 
-    correctness = df[model_names].apply(pd.to_numeric, errors="coerce").fillna(0.0).to_numpy(float)
-    costs = df[[f"{m}{cost_suffix}" for m in model_names]].apply(
-        pd.to_numeric, errors="coerce"
-    ).to_numpy(float, copy=True)
-    finite_means = np.nanmean(np.where(np.isfinite(costs), costs, np.nan), axis=0)
-    for j, mean in enumerate(finite_means):
-        costs[~np.isfinite(costs[:, j]), j] = mean
-
-    return RouterBenchData(
-        prompts=df["prompt"].astype(str).to_numpy(),
-        tasks=df["eval_name"].astype(str).to_numpy(),
-        correctness=correctness,
-        costs=costs,
-        model_names=model_names,
+    spec = json.loads((downloads / TRIALS_PATH.name).read_text(encoding="utf-8"))
+    names = list(spec["model_names"])
+    table = pd.read_pickle(downloads / PUBLIC_PATH.name)
+    hidden = pd.read_pickle(downloads / HIDDEN_PROMPTS_PATH.name)
+    return PublicData(
+        prompt_ids=table["prompt_id"].to_numpy(),
+        prompts=table["prompt"].astype(str).to_numpy(),
+        tasks=table["eval_name"].astype(str).to_numpy(),
+        correctness=table[names].to_numpy(float),
+        costs=table[[f"{m}{COST_SUFFIX}" for m in names]].to_numpy(float),
+        model_names=names,
+        hidden_prompt_ids=hidden["prompt_id"].to_numpy(),
+        hidden_prompts=hidden["prompt"].astype(str).to_numpy(),
     )
+
+
+def load_trials(downloads: Path = DOWNLOADS) -> list[Trial]:
+    spec = json.loads((downloads / TRIALS_PATH.name).read_text(encoding="utf-8"))
+    col = {m: j for j, m in enumerate(spec["model_names"])}
+    n_public = int(spec["n_public"])
+    trials = []
+    for tr in spec["trials"]:
+        val = np.asarray(tr["val"], dtype=np.int64)
+        dev = np.asarray(tr["dev_test"], dtype=np.int64)
+        mask = np.ones(n_public, dtype=bool)
+        mask[val] = False
+        mask[dev] = False
+        trials.append(
+            Trial(
+                trial=int(tr["trial"]),
+                train_models=np.asarray([col[m] for m in tr["train_models"]], dtype=np.int64),
+                test_models=np.asarray([col[m] for m in tr["test_models"]], dtype=np.int64),
+                train=np.flatnonzero(mask),
+                val=val,
+                dev_test=dev,
+            )
+        )
+    return trials
+
+
+def load_embeddings(downloads: Path = DOWNLOADS, n_public: int | None = None):
+    """Return (public_embeddings, hidden_embeddings) as float32, L2-normalised."""
+    emb = np.load(downloads / EMBEDDINGS_PATH.name).astype(np.float32, copy=False)
+    norms = np.linalg.norm(emb, axis=1, keepdims=True)
+    emb = emb / np.maximum(norms, 1e-12)
+    if n_public is None:
+        spec = json.loads((downloads / TRIALS_PATH.name).read_text(encoding="utf-8"))
+        n_public = int(spec["n_public"])
+    return emb[:n_public], emb[n_public:]

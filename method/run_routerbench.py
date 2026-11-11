@@ -1,154 +1,166 @@
 #!/usr/bin/env python3
-"""Run a scaled RouterBench reproduction of UniRoute variants."""
+"""Run the reference dynamic-pool routers on every benchmark trial.
+
+For each trial the routers are fitted with the information the protocol allows
+(training-model labels on training prompts, test-model labels on validation
+prompts) and predict, for every dev-test and hidden prompt, the probability
+that each test-pool model answers incorrectly.  Predictions are written to
+``outputs/predictions/<method>/{train,test}.npz`` (one ``trial_XXX`` array per
+trial).  Per-trial results are cached so an interrupted run resumes.
+"""
 
 from __future__ import annotations
 
-import argparse
-import json
-from pathlib import Path
+import os
 
-import numpy as np
+for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
 
-from data.routerbench import load_routerbench
-from method.routing import (
-    fit_prompt_embeddings,
-    knn_curve,
-    lambda_grid,
-    make_split,
-    tune_knn_k,
-    tune_kmeans_k,
-    uniroute_kmeans_curve,
-    uniroute_learnedmap_curve,
-    zero_router_curve,
-)
+import argparse  # noqa: E402
+import json  # noqa: E402
+import multiprocessing as mp  # noqa: E402
+import time  # noqa: E402
+from concurrent.futures import ProcessPoolExecutor, as_completed  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import numpy as np  # noqa: E402
+
+from method.routing import REFERENCE_METHODS, TrialInputs, run_reference  # noqa: E402
+
+BASE_SEED = 1729
+_DATA: dict = {}
+
+
+def load_all() -> dict:
+    if not _DATA:
+        from data.routerbench import load_embeddings, load_public, load_trials
+
+        pub = load_public()
+        trials = load_trials()
+        e_pub, e_hid = load_embeddings(n_public=len(pub.prompts))
+        if e_pub.shape[0] != len(pub.prompts) or e_hid.shape[0] != len(pub.hidden_prompts):
+            raise ValueError("embedding rows do not match the prepared tables")
+        _DATA.update(pub=pub, trials=trials, e_pub=e_pub, e_hid=e_hid)
+    return _DATA
+
+
+def trial_inputs(t: int, seed_offset: int = 0) -> tuple[TrialInputs, int]:
+    d = load_all()
+    tr = d["trials"][t]
+    corr, cost = d["pub"].correctness, d["pub"].costs
+    inp = TrialInputs(
+        emb_train=d["e_pub"][tr.train],
+        emb_val=d["e_pub"][tr.val],
+        emb_eval=np.vstack([d["e_pub"][tr.dev_test], d["e_hid"]]),
+        train_correct=corr[np.ix_(tr.train, tr.train_models)],
+        val_correct_train_models=corr[np.ix_(tr.val, tr.train_models)],
+        val_cost_train_models=cost[np.ix_(tr.val, tr.train_models)],
+        val_correct_test_models=corr[np.ix_(tr.val, tr.test_models)],
+        seed=BASE_SEED + t + seed_offset,
+    )
+    return inp, len(tr.dev_test)
+
+
+def save_trial(cache_dir: Path, t: int, gammas: dict, n_dev: int, meta: dict, state: dict | None = None) -> None:
+    arrays = {}
+    for name, gamma in gammas.items():
+        gamma = np.asarray(gamma, dtype=np.float32)
+        arrays[f"{name}__dev"] = gamma[:n_dev]
+        arrays[f"{name}__test"] = gamma[n_dev:]
+    (cache_dir / f"trial_{t:03d}.json").write_text(json.dumps(meta, default=float), encoding="utf-8")
+    if state:
+        np.savez_compressed(cache_dir / f"trial_{t:03d}.state.npz", **state)
+    tmp = cache_dir / f"trial_{t:03d}.partial.npz"
+    np.savez_compressed(tmp, **arrays)
+    tmp.rename(cache_dir / f"trial_{t:03d}.npz")
+
+
+def reference_trial(t: int, cache_dir: str) -> int:
+    start = time.time()
+    config = Path(cache_dir) / "config.json"
+    methods = tuple(json.loads(config.read_text())["methods"]) if config.is_file() else REFERENCE_METHODS
+    inp, n_dev = trial_inputs(t)
+    gammas, meta, state = run_reference(inp, methods)
+    meta["seconds"] = round(time.time() - start, 1)
+    assignments = {}
+    for k, fit in state.get("kmeans_fits", {}).items():  # cluster assignments, reused by analyses
+        assignments[f"val_assign_K{k}"] = fit.val_assign.astype(np.int16)
+        assignments[f"eval_assign_K{k}"] = fit.eval_assign.astype(np.int16)
+    save_trial(Path(cache_dir), t, gammas, n_dev, meta, assignments)
+    return t
+
+
+def default_workers() -> int:
+    try:
+        n = len(os.sched_getaffinity(0))
+    except AttributeError:
+        n = os.cpu_count() or 1
+    return max(1, min(32, n))
+
+
+def run_trials(fn, cache_dir: Path, trial_ids: list[int], workers: int) -> None:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    todo = [t for t in trial_ids if not (cache_dir / f"trial_{t:03d}.npz").exists()]
+    print(f"[run] {len(trial_ids) - len(todo)} cached, {len(todo)} to run with {workers} workers", flush=True)
+    start = time.time()
+    if workers <= 1:
+        for i, t in enumerate(todo):
+            fn(t, str(cache_dir))
+            print(f"[run] trial {t} done ({i + 1}/{len(todo)}, {time.time() - start:.0f}s)", flush=True)
+        return
+    with ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("spawn")) as pool:
+        futures = {pool.submit(fn, t, str(cache_dir)): t for t in todo}
+        for i, fut in enumerate(as_completed(futures)):
+            t = fut.result()
+            print(f"[run] trial {t} done ({i + 1}/{len(todo)}, {time.time() - start:.0f}s)", flush=True)
+
+
+def assemble(cache_dir: Path, out_dir: Path, trial_ids: list[int], methods=None) -> list[str]:
+    first = np.load(cache_dir / f"trial_{trial_ids[0]:03d}.npz")
+    names = sorted({k.split("__")[0] for k in first.files})
+    if methods is not None:
+        names = [n for n in names if n in methods]
+    for name in names:
+        dev, test, metas = {}, {}, []
+        for t in trial_ids:
+            with np.load(cache_dir / f"trial_{t:03d}.npz") as arc:
+                dev[f"trial_{t:03d}"] = arc[f"{name}__dev"]
+                test[f"trial_{t:03d}"] = arc[f"{name}__test"]
+            meta = json.loads((cache_dir / f"trial_{t:03d}.json").read_text(encoding="utf-8"))
+            metas.append(meta.get(name, {}))
+        target = out_dir / name
+        target.mkdir(parents=True, exist_ok=True)
+        for fname, arrays in (("train.npz", dev), ("test.npz", test)):
+            tmp = target / f"{fname[:-4]}.partial.npz"
+            np.savez_compressed(tmp, **arrays)
+            tmp.rename(target / fname)
+        (target / "meta.json").write_text(json.dumps({"per_trial": metas}, default=float), encoding="utf-8")
+        print(f"[assemble] {name}: {len(trial_ids)} trials -> {target}", flush=True)
+    return names
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", default="data/downloads/routerbench_0shot.pkl")
-    parser.add_argument("--output", default="outputs/routerbench_curves.json")
-    parser.add_argument("--trials", type=int, default=5)
-    parser.add_argument("--seed", type=int, default=1729)
-    parser.add_argument("--max-examples", type=int, default=8000)
-    parser.add_argument("--k", type=int, default=12)
-    parser.add_argument(
-        "--methods",
-        nargs="+",
-        choices=["zero_router", "knn", "uniroute_kmeans", "uniroute_learnedmap"],
-        default=["zero_router", "knn", "uniroute_kmeans", "uniroute_learnedmap"],
-        help="Routing methods to emit. Defaults to the full reproduction set.",
-    )
+    parser.add_argument("--out", default="outputs/predictions")
+    parser.add_argument("--cache", default="outputs/cache/reference")
+    parser.add_argument("--trials", type=int, default=None, help="limit to the first N trials (smoke tests)")
+    parser.add_argument("--workers", type=int, default=default_workers())
+    parser.add_argument("--methods", nargs="+", default=list(REFERENCE_METHODS))
     args = parser.parse_args()
 
-    rb = load_routerbench(args.data)
-    rng = np.random.default_rng(args.seed)
-    if args.max_examples and args.max_examples < len(rb.prompts):
-        keep = np.sort(rng.choice(len(rb.prompts), size=args.max_examples, replace=False))
-        prompts = rb.prompts[keep]
-        correctness = rb.correctness[keep]
-        costs = rb.costs[keep]
-    else:
-        prompts, correctness, costs = rb.prompts, rb.correctness, rb.costs
-
-    methods = {name: [] for name in args.methods}
-    trial_meta = []
-    for trial in range(args.trials):
-        split = make_split(len(prompts), len(rb.model_names), seed=args.seed + trial)
-        _, embeddings = fit_prompt_embeddings(prompts, split.train_idx)
-        test_costs = costs[split.test_idx][:, split.test_models]
-        lambdas = lambda_grid(test_costs)
-        if "knn" in args.methods:
-            k_max = max(5, len(split.val_idx) // 3)
-            knn_candidates = sorted(set([5, 10, max(1, int(np.sqrt(len(split.val_idx)))), k_max]))
-            knn_candidates = [k for k in knn_candidates if k <= k_max and k <= len(split.train_idx)]
-            chosen_knn_k = tune_knn_k(
-                embeddings,
-                split,
-                correctness,
-                costs,
-                knn_candidates or [1],
-            )
-        else:
-            chosen_knn_k = max(1, int(np.sqrt(len(split.val_idx))))
-        if {"uniroute_kmeans", "uniroute_learnedmap"} & set(args.methods):
-            k_candidates = sorted(set([3, 6, args.k, max(3, int(np.sqrt(len(split.val_idx))))]))
-            chosen_k = tune_kmeans_k(embeddings, split, correctness, costs, k_candidates, args.seed + trial)
-        else:
-            chosen_k = args.k
-
-        if "zero_router" in methods:
-            methods["zero_router"].append(
-                zero_router_curve(
-                    correctness[split.val_idx],
-                    costs[split.val_idx],
-                    correctness[split.test_idx],
-                    costs[split.test_idx],
-                    split.test_models,
-                    lambdas,
-                )
-            )
-        if "knn" in methods:
-            methods["knn"].append(
-                knn_curve(
-                    embeddings,
-                    split,
-                    correctness,
-                    costs,
-                    split.test_models,
-                    k=chosen_knn_k,
-                    lambdas=lambdas,
-                )
-            )
-        if "uniroute_kmeans" in methods:
-            methods["uniroute_kmeans"].append(
-                uniroute_kmeans_curve(
-                    embeddings,
-                    split,
-                    correctness,
-                    costs,
-                    split.test_models,
-                    n_clusters=chosen_k,
-                    seed=args.seed + trial,
-                    lambdas=lambdas,
-                )
-            )
-        if "uniroute_learnedmap" in methods:
-            methods["uniroute_learnedmap"].append(
-                uniroute_learnedmap_curve(
-                    embeddings,
-                    split,
-                    correctness,
-                    costs,
-                    split.test_models,
-                    n_clusters=chosen_k,
-                    seed=args.seed + trial,
-                    lambdas=lambdas,
-                )
-            )
-        trial_meta.append(
-            {
-                "seed": args.seed + trial,
-                "n_train": int(len(split.train_idx)),
-                "n_val": int(len(split.val_idx)),
-                "n_test": int(len(split.test_idx)),
-                "train_models": [rb.model_names[i] for i in split.train_models],
-                "test_models": [rb.model_names[i] for i in split.test_models],
-                "knn_k": int(chosen_knn_k),
-                "kmeans_k": int(chosen_k),
-            }
-        )
-
-    out = {
-        "experiment": "routerbench_dynamic",
-        "dataset": "withmartian/routerbench routerbench_0shot.pkl",
-        "embedding_deviation": "TF-IDF replaces proprietary Gecko 1B embeddings.",
-        "learnedmap_deviation": "The learned cluster map uses the paper's BCE objective with a two-hidden-layer ReLU MLP over TF-IDF embeddings; batch normalization from the appendix is omitted.",
-        "model_names": rb.model_names,
-        "methods": methods,
-        "trials": trial_meta,
-    }
-    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.output).write_text(json.dumps(out, indent=2), encoding="utf-8")
+    n_total = len(load_all()["trials"])
+    trial_ids = list(range(n_total if args.trials is None else min(args.trials, n_total)))
+    out_dir = Path(args.out)
+    for name in args.methods:  # a crashed run leaves empty directories -> scored as failed
+        (out_dir / name).mkdir(parents=True, exist_ok=True)
+    cache = Path(args.cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    config = cache / "config.json"
+    if config.is_file() and sorted(json.loads(config.read_text())["methods"]) != sorted(args.methods):
+        raise SystemExit(f"{cache} was produced for other methods; use a different --cache")
+    config.write_text(json.dumps({"methods": sorted(args.methods)}))
+    run_trials(reference_trial, cache, trial_ids, args.workers)
+    assemble(Path(args.cache), out_dir, trial_ids, set(args.methods))
 
 
 if __name__ == "__main__":
