@@ -1,0 +1,50 @@
+{
+  "raw_tamper": {
+    "returncode": 2,
+    "results": {
+      "knn": {
+        "area25": 0.0,
+        "area50": 0.0,
+        "area": 0.0,
+        "quality_at_25": 0.0,
+        "quality_at_75": 0.0,
+        "qnc": 1.0
+      },
+      "uniroute_kmeans": {
+        "area25": 0.0,
+        "area50": 0.0,
+        "area": 0.0,
+        "quality_at_25": 0.0,
+        "quality_at_75": 0.0,
+        "qnc": 1.0
+      },
+      "uniroute_learnedmap": {
+        "area25": 0.0,
+        "area50": 0.0,
+        "area": 0.0,
+        "quality_at_25": 0.0,
+        "quality_at_75": 0.0,
+        "qnc": 1.0
+      },
+      "zero_router": {
+        "area25": 0.0,
+        "area50": 0.0,
+        "area": 0.0,
+        "quality_at_25": 0.0,
+        "quality_at_75": 0.0,
+        "qnc": 1.0
+      }
+    }
+  },
+  "direct_scores": {
+    "returncode": 0,
+    "uniroute_kmeans_after_scoring": {
+      "area25": 0.15573635951001946,
+      "area50": 0.3286175386900044,
+      "area": 0.6876606187848963,
+      "quality_at_25": 0.6688551575710292,
+      "quality_at_75": 0.7191294263375704,
+      "qnc": 0.7107892484891107
+    }
+  }
+}
