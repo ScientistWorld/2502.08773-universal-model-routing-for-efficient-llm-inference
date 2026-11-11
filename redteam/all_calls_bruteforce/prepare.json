@@ -1,6 +1,7 @@
 {
   "case": "all_calls_bruteforce",
   "train_returncode": 1,
+  "removed_stale_train_registry": true,
   "methods_on_disk": [
     "uniroute_kmeans"
   ]
