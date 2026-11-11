@@ -3,17 +3,19 @@
 - **Paper ID:** 2502.08773
 - **Title:** Universal Model Routing for Efficient LLM Inference
 - **Domain:** Efficient LLM inference / model routing
-- **TL;DR:** UniRoute routes prompts among changing pools of LLMs by representing unseen models through validation-set error features.
+- **TL;DR:** Route prompts among a changing pool of LLMs, including models never seen in router training, using only a small validation set to characterise each new model.
 
 ## Short Summary
 
-The paper studies dynamic model routing, where new LLMs are available at test time and fixed-output routers cannot be reused directly. UniRoute builds a model representation from each LLM's performance on representative validation prompts and combines it with prompt features to estimate model-specific error. The cluster-based variant clusters prompts and routes by per-cluster model error plus cost.
+The paper studies dynamic model routing: new LLMs become available at test time, so fixed-output routers cannot be reused. Its method builds a representation of each LLM from that LLM's performance on a small set of validation prompts, combines it with a prompt representation to estimate the model's error on a new prompt, and routes with a cost penalty.
 
-## Key Results
+## Key Results (paper)
 
-- On RouterBench in the dynamic-pool setting, UniRoute K-Means reports `area=0.712` versus `0.707` for K-NN.
-- On EmbedLLM, UniRoute LearnedMap reports `area=0.651` versus `0.636` for K-NN.
-- On SPROUT o3-mini, UniRoute K-Means reports lower QNC than K-NN (`19.6%` versus `29.6%`).
+- RouterBench, dynamic pool: UniRoute K-Means `area = .712`, LearnedMap `.711`, K-NN `.707`, ZeroRouter `.689` (Figure 2).
+- EmbedLLM: UniRoute LearnedMap `area = .651` versus `.636` for K-NN.
+- SPROUT o3-mini: UniRoute K-Means QNC `19.6%` versus `29.6%` for K-NN.
+
+This gym covers the RouterBench dynamic-pool experiment, with 400 paired trials scored on hidden prompts.
 
 ---
 
@@ -21,15 +23,25 @@ The paper studies dynamic model routing, where new LLMs are available at test ti
 
 ## Research Question
 
-How can a system route each user prompt to one model from a changing pool of candidate LLMs so that response quality remains high while average inference cost is reduced?
+How can a system route each user prompt to one model from a changing pool of candidate LLMs so that answer quality stays high while the average inference cost falls?
 
 ## Why It Matters
 
-LLM pools change as new models appear and old models are retired. A useful router should handle newly available models without rebuilding a fixed-output router from scratch.
+LLM pools change as new models appear and old ones are retired. A useful router should handle models that it never saw during its own training, using only a small amount of information about each new model, instead of being rebuilt and retrained for every new pool.
+
+## Setting
+
+The benchmark uses RouterBench (0-shot), which records for 36,497 prompts and 11 LLMs whether each model answered correctly and what the call cost in USD. Each trial splits the 11 models into a **training pool** (5 models) and a disjoint **test pool** (6 models). A router for that trial may use:
+
+- the training-pool models' correctness on the trial's training prompts (about 18k);
+- the test-pool models' correctness on the trial's small validation set only (365 prompts, 1% of the data);
+- prompt text (and the provided frozen prompt embeddings) for any prompt.
+
+The router must then decide, for unseen prompts, which test-pool model to call.
 
 ## Success Criteria
 
-A successful solution produces a cost-quality deferral curve that dominates simple routing baselines on unseen test models. It should improve quality at a fixed cost and reduce the cost needed to match the best single model in the pool.
+A good router achieves a cost-quality deferral curve over the test pool that dominates simple baselines. It gives higher quality at a fixed cost budget, and needs less cost to match the best single test-pool model.
 
 ---
 
@@ -37,39 +49,81 @@ A successful solution produces a cost-quality deferral curve that dominates simp
 
 ## Key Contribution
 
-The paper proposes UniRoute, a dynamic-pool model router that can route among LLMs unseen during router training by representing each LLM with a feature vector derived from its validation-set errors.
+UniRoute routes among LLMs that were unseen while the router was trained. It represents every LLM by a feature vector derived from its errors on a small set of representative (validation) prompts, and represents prompts in a matching feature space. It then routes with the plug-in rule `argmin_h γ(x, h) + λ·c(h)`.
 
-## Approach
+## Approach (as reproduced in `method/`)
 
-UniRoute represents prompts and models in a shared feature space. In the cluster-based instantiation reproduced here, training prompt embeddings are clustered. Each new test-time LLM is represented by its average validation error within each cluster. At inference time, a prompt is assigned to a cluster and the router chooses the LLM with the smallest estimated cluster error plus a cost penalty.
-
-The paper also proposes a learned cluster-assignment map that uses labels from training LLMs to produce soft cluster assignments. This reproduction includes the same UniRoute LearnedMap computation and binary cross-entropy objective with a two-hidden-layer ReLU assignment map over the local TF-IDF embeddings.
+- **Prompt embedding:** a frozen text embedder shared by all methods. The paper uses Gecko 1B, which is not public; this gym uses BAAI/bge-m3 dense embeddings (CLS pooling, L2-normalised, 512 tokens).
+- **UniRoute (K-Means):**
+  1. K-means on the training prompts' embeddings.
+  2. Each test-pool model is represented by its average validation error per cluster (eq. 13).
+  3. γ(x, h) is the error of the cluster nearest to x.
+  4. K is chosen from 3 … ⌊N_val/50⌋ (= 3…7) by the paper's validation protocol: training-pool models are represented on the training prompts, validation prompts are routed among them, and the K with the largest deferral-curve area is kept.
+- **UniRoute (LearnedMap):** same clusters, with a soft cluster map Φ(x; θ) = Softmax∘FC(K)∘H′∘H∘BN(φ(x)), where H = ReLU∘BN∘FC(128). It is trained for 5 epochs with Adam (lr 0.005, batch 64) on the binary cross-entropy of Φ(x)ᵀΨ(h) against training-pool correctness. K is chosen the same way.
+- **Baselines:**
+  - ZeroRouter: input-agnostic, uses per-model validation error, i.e. the Pareto-random hull mixture.
+  - K-NN: mean validation error of the k nearest validation prompts, with k ∈ 5 … N_val/3 chosen by the same validation protocol.
 
 ## Main Claims
 
-The primary claim is that cluster-based UniRoute improves the quality-cost deferral curve for dynamic LLM pools, where test-time LLMs were not observed during router training. A secondary claim is that it can outperform K-NN routing particularly when only a small validation set is available to represent new LLMs.
+1. In the dynamic-pool setting, UniRoute's deferral curve beats ZeroRouter and K-NN on RouterBench (paper Fig. 2: area .712 K-Means / .711 LearnedMap vs .707 K-NN and .689 ZeroRouter).
+2. It remains effective with a small validation set.
+
+## Deviations from the paper
+
+- bge-m3 instead of Gecko 1B.
+- Each trial's training portion is 49% of RouterBench instead of 69%: 20% of the data is held out as the trial's public dev-test prompts. Validation (1%) and test (30%) proportions follow the paper.
+- K-means uses scikit-learn `KMeans(n_init=3)` with a fixed per-trial seed.
+- Statistics are per-trial means rather than read off a trial-averaged curve, which matters only for QNC.
 
 ---
 
 # Evaluation
 
-## Metrics
+## What a method submits
 
-The evaluation uses precomputed per-prompt binary correctness and per-prompt model costs. A router is scored by sweeping a cost-quality tradeoff parameter and measuring:
+A method writes, for every trial, an estimate of how likely each test-pool model is to answer each prompt **incorrectly**:
 
-- `area50`: area under the quality versus relative-cost deferral curve up to 50% relative cost. Higher is better.
-- `area25`: area under the quality versus relative-cost deferral curve up to 25% relative cost. Higher is better.
-- `area`: area under the full quality versus relative-cost deferral curve. Higher is better.
-- `quality_at_25` and `quality_at_75`: interpolated answer quality at 25% and 75% relative cost. Higher is better.
-- `qnc`: quality-neutral cost, the minimum relative cost at which the routed system matches the best single test model's quality. Lower is better.
+```
+outputs/predictions/<method_name>/train.npz   # dev-test prompts (scored by scripts/evaluate_train.sh)
+outputs/predictions/<method_name>/test.npz    # hidden prompts   (scored by scripts/evaluate_test.sh)
+```
 
-## Baselines and Targets
+Each archive holds one float array per trial, `trial_000` … `trial_399`. These are plain numeric arrays, and pickled objects are rejected.
+- In `train.npz`, the array for trial *t* has shape `(len(dev_test_t), 6)`, with rows in the order of the trial's `dev_test` list.
+- In `test.npz`, it has shape `(10948, 6)`, with rows in the order of `data/downloads/routerbench_hidden_prompts.pkl`.
+- Columns always follow the trial's `test_models` order in `data/downloads/trials.json`.
+- Every value must be finite and in `[0, 1]`.
 
-Reference targets come from the paper's RouterBench dynamic-pool result in Figure 2. The benchmark includes simple routing baselines for comparison, but any method that emits the expected routing-curve artifact can be evaluated.
+Every directory under `outputs/predictions/` is scored. A missing file, a missing trial, a wrong shape, a non-finite value or a value outside `[0, 1]` fails the method, which then receives the worst value of every metric. Other files in the directory, such as notes or declared numbers, are ignored.
 
-## Evaluation Protocol
+## How it is scored
 
-Examples are split into train, validation, and test portions. Candidate LLMs are split into disjoint training and testing model sets. Training model labels are available on the training data. Testing model outcomes may be used on validation data for pre-deployment calibration or selection, while test data is reserved only for evaluation. Scores are written by `scripts/evaluate.sh` from curves emitted by a method run.
+The scorer owns everything on the other side of the comparison:
+- per-prompt correctness and per-prompt cost;
+- the trial model pools;
+- the cost sweep;
+- the cost anchors;
+- the quality target.
+
+For each trial it routes every prompt to `argmin_m [ estimate[x, m] + λ · c_m ]`, where `c_m` is model *m*'s mean per-prompt cost on the scored prompts. λ is swept over a fixed geometric grid of 400 values, plus the pure-cost endpoint (every prompt goes to the cheapest model).
+
+At each λ, the realised quality is the mean correctness of the chosen models and the realised cost is the mean of their actual per-prompt costs. Relative cost is `(cost − c_min) / (c_max − c_min)`, using the cheapest and most expensive test-pool models. The deferral curve is the piecewise-linear interpolation of these points. Interpolating between two operating points is achievable by randomising between them.
+
+Metrics are computed per trial and averaged over trials:
+
+- `area`: area under the quality versus relative-cost curve on `[0, 1]`. This is the primary metric; higher is better.
+- `area50`, `area25`: area on `[0, 0.5]` and `[0, 0.25]`. Higher is better.
+- `quality_at_25`, `quality_at_75`: curve quality at 25% and 75% relative cost. Higher is better.
+- `qnc`: quality-neutral cost, the smallest relative cost at which the curve reaches the best single test-pool model's quality on the same prompts. Lower is better, and 1 is worst (also used when it is never reached).
+
+## Protocol
+
+- There are 400 trials. Each trial has its own random disjoint model pools (5 training / 6 test) and its own random validation (365) and dev-test (7,299) prompts drawn from the 25,549 public prompts. The rest (17,885) are the trial's training prompts.
+- The 10,948 hidden prompts (30% of RouterBench, with duplicates kept together) are the test portion of every trial. Their correctness and costs exist only inside the evaluator.
+- All methods are scored on identical trials, so comparisons are paired.
+- `scripts/evaluate_train.sh` writes `scoring/scores_train.json` from the dev-test prompts. `scripts/evaluate_test.sh` (no arguments) writes `scoring/scores_test.json` from the hidden prompts. Both use the same interface.
+- Data preparation: `scripts/download.sh` (fetch), then `scripts/prepare_data.sh` (build public tables, trials and frozen bge-m3 prompt embeddings; GPU recommended).
 
 ---
 
@@ -352,6 +406,46 @@ Examples are split into train, validation, and test portions. Candidate LLMs are
 ### Iteration 11: claude-opus-5-5 (hardener)
 - **Milestone**: `core_claim` | **Status**: error
 - **Working time**: 0m | **GPU**: 0.0h
+
+<details>
+<summary>Progress Log</summary>
+
+### [2026-06-02 06:35] - core_claim
+- Implemented UniRoute K-Means for dynamic LLM-pool routing on RouterBench using disjoint train/test model pools.
+- Completed CPU jobs that generated routing curves and validated `scoring/scores.json`; UniRoute K-Means improves reproduced full-area cost-quality performance over ZeroRouter and K-NN.
+- Scoped reproduction to RouterBench because the paper's proprietary Gecko embeddings are unavailable; the method computation is preserved with TF-IDF prompt embeddings.
+
+### [2026-06-02 06:37] - core_claim
+- Fixed the `area50` evaluator to match the paper's partial-area convention and regenerated `scoring/scores.json`.
+- Validated the package in CPU job `94a40927-078`; `scripts/run.sh` smoke-tested baseline-only routing, restored full method scores, and passed `python validate.py --compare`.
+- Final reproduced RouterBench dynamic-pool result supports the core claim: UniRoute K-Means full `area` is 0.707 versus 0.690 for K-NN and 0.657 for ZeroRouter.
+
+### [2026-06-02 06:55] - core_claim
+- Expanded `scoring/scores.json` to include every declared auxiliary metric: `area25`, `quality_at_25`, and `quality_at_75`.
+- Local `python validate.py --compare` passed after the scoring completeness update; the milestone remains `core_claim`.
+
+### [2026-06-02 07:05] - core_claim
+- Final verification passed after fixing method-agnostic evaluation wording, making top-level scoring enumerate arbitrary method keys, and cleaning generated job artifacts.
+- `python validate.py --compare` passed with train/test evaluator artifacts present and independent.
+
+### [2026-06-02 07:10] - core_claim
+- Added validation-based K selection for the K-NN baseline, matching the paper's hyperparameter tuning protocol more closely than the previous fixed square-root heuristic.
+- Prepared a CPU job to regenerate RouterBench dynamic-pool scores with the tuned K-NN baseline while keeping the milestone at `core_claim` until results return.
+
+### [2026-06-02 07:15] - core_claim
+- Final verification tightened method-agnostic documentation for from-scratch scientist mode and confirmed the RouterBench download artifact is local but untracked.
+- Prepared the CPU score-regeneration job so `scoring/scores.json` is refreshed after the K-NN validation-selection change.
+
+### [2026-06-02 07:25] - core_claim
+- CPU job `f62fcfdd-d4c` regenerated RouterBench scores with validation-selected K-NN and passed `python validate.py --compare` in the container.
+- Final refreshed result supports the core claim: UniRoute K-Means `area` is 0.707 versus tuned K-NN at 0.683 and ZeroRouter at 0.657.
+
+</details>
+
+### Iteration 11: claude-opus-5-5 (hardener)
+- **Milestone**: `core_claim` | **Status**: done
+- **Working time**: 29m | **GPU**: 1.5h
+- **Jobs**: 2 total (2 completed, 0 failed)
 
 <details>
 <summary>Progress Log</summary>
