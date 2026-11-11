@@ -28,6 +28,8 @@ replacement shortcut reruns the real reference on a modified visible data file.
 Per-candidate `scores_test.json` is the exact file remaining after the test.
 `run_result.json` distinguishes a successful write from stale scores after a
 rejection. Rejected attempts are **not** credited with their stale scores.
+If public train scoring fails, the harness removes its stale mutable registry
+before testing, so the hidden test checks the candidate's actual emitted method.
 `test.log` contains the evaluator's output. `comparison.json` and the summary
 contain metric deltas and an explicitly illustrative rank using standard
 deviations across this audit's successful attempts. The actual future ranking

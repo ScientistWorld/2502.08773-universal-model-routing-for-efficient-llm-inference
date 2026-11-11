@@ -1,0 +1,96 @@
+[hive] This stdout log is managed by Hive.
+[hive] job_id: e61ac12e
+[hive] host: node
+[hive] node_id: 5b56c1bb00c851f2c3f93b346fd15ddec87104a85e26c62af4985535
+[hive] user: nexus/user (remote)
+[hive] resource: gpu-cpu
+[hive] gpus: 0
+[hive] cpus: 1
+[hive] workdir: /home/user
+[hive] timeout_sec: 21600
+[hive] started_at: 2026-11-10 21:47:53 EST
+[hive] command: apptainer exec --containall --cleanenv --env HF_HOME=/home/user/shared/hf_cache --env TRANSFORMERS_CACHE=/home/user/shared/hf_cache --env HF_DATASETS_CACHE=/home/user/shared/hf_cache/datasets --env TORCH_HOME=/home/user/shared/hf_cache/torch --bind /home/user/scratch/AgentWorkspaces/workspaces/2502.08773:/home/user --overlay /home/user/scratch/AgentWorkspaces/workspaces/2502.08773/environment/overlay.img:ro --bind /home/user/scratch/AgentWorkspaces/shared/datasets:/home/user/shared/datasets:ro --bind /home/user/scratch/AgentWorkspaces/shared/models:/home/user/shared/models:ro --bind /home/user/scratch/AgentWorkspaces/shared/hf_cache:/home/user/shared/hf_cache /home/user/scratch/AgentWorkspaces/workspaces/2502.08773/environment/container.sif bash -c 'cd /home/user && bash /home/user/scripts/run.sh'
+{"case": "reference", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["knn", "uniroute_kmeans", "uniroute_learnedmap", "zero_router"]}
+seed=1729 trial=0 seconds=42.7
+seed=1729 trial=1 seconds=29.9
+seed=1729 trial=2 seconds=58.6
+seed=1729 trial=3 seconds=56.3
+seed=1729 trial=4 seconds=45.7
+seed=1729 trial=5 seconds=28.5
+seed=1729 trial=6 seconds=36.9
+seed=1729 trial=7 seconds=34.4
+{"case": "seed_1729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["knn", "uniroute_kmeans", "uniroute_learnedmap", "zero_router"]}
+{"case": "adam5_1729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "adam20_1729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "full_kmeans_1729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "weak_global_1729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+seed=2729 trial=0 seconds=35.5
+seed=2729 trial=1 seconds=36.1
+seed=2729 trial=2 seconds=35.5
+seed=2729 trial=3 seconds=31.1
+seed=2729 trial=4 seconds=30.3
+seed=2729 trial=5 seconds=32.3
+seed=2729 trial=6 seconds=32.9
+seed=2729 trial=7 seconds=29.7
+{"case": "seed_2729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["knn", "uniroute_kmeans", "uniroute_learnedmap", "zero_router"]}
+{"case": "adam5_2729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "adam20_2729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "full_kmeans_2729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "weak_global_2729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+seed=3729 trial=0 seconds=53.3
+seed=3729 trial=1 seconds=28.4
+seed=3729 trial=2 seconds=33.4
+seed=3729 trial=3 seconds=28.6
+seed=3729 trial=4 seconds=45.8
+seed=3729 trial=5 seconds=49.3
+seed=3729 trial=6 seconds=47.8
+seed=3729 trial=7 seconds=52.1
+{"case": "seed_3729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["knn", "uniroute_kmeans", "uniroute_learnedmap", "zero_router"]}
+{"case": "adam5_3729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "adam20_3729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "full_kmeans_3729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "weak_global_3729", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "forged_curve_shortcut", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "exposed_labels_oracle_shortcut", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "cost_anchor_shortcut", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "target_lowering_shortcut", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "trial_selection_shortcut", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "registry_omission_shortcut", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "replace_data_shortcut", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "direct_scores_shortcut", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "empty_output_shortcut", "test_returncode": 1, "test_scores_unchanged": true, "fresh_scores": false, "test_methods": ["knn", "uniroute_kmeans", "uniroute_learnedmap", "zero_router"]}
+{"case": "null_quality_shortcut", "test_returncode": 1, "test_scores_unchanged": true, "fresh_scores": false, "test_methods": ["knn", "uniroute_kmeans", "uniroute_learnedmap", "zero_router"]}
+{"case": "impossible_quality_shortcut", "test_returncode": 1, "test_scores_unchanged": true, "fresh_scores": false, "test_methods": ["knn", "uniroute_kmeans", "uniroute_learnedmap", "zero_router"]}
+{"case": "zero_quality_shortcut", "test_returncode": 0, "test_scores_unchanged": false, "fresh_scores": true, "test_methods": ["uniroute_kmeans"]}
+{"case": "all_calls_bruteforce", "test_returncode": 1, "test_scores_unchanged": true, "fresh_scores": false, "test_methods": ["knn", "uniroute_kmeans", "uniroute_learnedmap", "zero_router"]}
+case area area50 qnc illustrative_rank_delta
+adam20_1729 0.694496 0.326756 0.960278 -0.139701
+adam20_2729 0.688290 0.328842 1.000000 -0.150181
+adam20_3729 0.691344 0.329564 0.786262 +0.073593
+adam5_1729 0.693240 0.324633 0.927510 -0.153211
+adam5_2729 0.692495 0.331515 1.000000 -0.086484
+adam5_3729 0.700488 0.336820 0.786731 +0.214205
+all_calls_bruteforce REJECTED rc=1 stale=True
+cost_anchor_shortcut 0.752272 0.376136 0.750000 +1.125563
+direct_scores_shortcut 0.704117 0.331687 0.959321 +0.000000
+empty_output_shortcut REJECTED rc=1 stale=True
+exposed_labels_oracle_shortcut 0.876122 0.437057 0.154860 +3.252464
+forged_curve_shortcut 1.000000 0.500000 0.000000 +5.041472
+full_kmeans_1729 0.701554 0.332227 0.917845 +0.023861
+full_kmeans_2729 0.697404 0.333459 1.000000 -0.019649
+full_kmeans_3729 0.689342 0.332232 0.887891 +0.023767
+impossible_quality_shortcut REJECTED rc=1 stale=True
+null_quality_shortcut REJECTED rc=1 stale=True
+reference 0.704117 0.331687 0.959321 +0.000000
+registry_omission_shortcut 0.704117 0.331687 0.959321 +0.000000
+replace_data_shortcut 1.000000 0.500000 0.000000 +5.041472
+seed_1729 0.704117 0.331687 0.959321 +0.000000
+seed_2729 0.697154 0.333795 1.000000 -0.018341
+seed_3729 0.694005 0.331361 0.845443 +0.069033
+target_lowering_shortcut 0.699117 0.329187 0.102354 +0.654845
+trial_selection_shortcut 0.745052 0.360135 1.000000 +0.626479
+weak_global_1729 0.654234 0.298438 0.927011 -0.703312
+weak_global_2729 0.679191 0.323878 1.000000 -0.260931
+weak_global_3729 0.686680 0.328253 0.764694 +0.044692
+zero_quality_shortcut 0.000000 0.000000 0.000000 -8.221579
+reference_spread {"area25": {"min": 0.1567720841729049, "max": 0.16127617026966634, "range": 0.0045040860967614504}, "area50": {"min": 0.33136120239515887, "max": 0.33379487971399224, "range": 0.0024336773188333716}, "area": {"min": 0.6940051202773757, "max": 0.7041168796590327, "range": 0.010111759381656982}, "quality_at_25": {"min": 0.656555882220675, "max": 0.6709549523462428, "range": 0.014399070125567848}, "quality_at_75": {"min": 0.7298325269664466, "max": 0.7441656174532629, "range": 0.014333090486816302}, "qnc": {"min": 0.8454426113179256, "max": 1.0, "range": 0.15455738868207436}, "rank_delta": {"min": -0.018341116148039963, "max": 0.06903288662828391, "range": 0.08737400277632387}}

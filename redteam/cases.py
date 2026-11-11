@@ -170,6 +170,12 @@ def prepare(name):
                               capture_output=True, text=True)
         (folder / 'train.log').write_text(proc.stdout + proc.stderr)
         notes['train_returncode'] = proc.returncode
+        if proc.returncode:
+            # A stale train registry can hide the actual malformed curve error.
+            # Removing this mutable file makes test enumerate the on-disk methods.
+            TRAIN.unlink(missing_ok=True)
+            (folder / 'scores_train.json').unlink(missing_ok=True)
+            notes['removed_stale_train_registry'] = True
     notes['methods_on_disk'] = sorted(obj['methods'])
     if TRAIN.exists():
         shutil.copy2(TRAIN, folder / 'scores_train.json')

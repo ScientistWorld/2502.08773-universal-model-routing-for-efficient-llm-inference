@@ -1,0 +1,66 @@
+[
+  {
+    "trial": 0,
+    "single_best": 0.7847916666666667,
+    "available_answer_ceiling": 0.8888194444444445,
+    "candidate_count": 6,
+    "all_calls_cost": 0.0083979205,
+    "most_expensive_single_cost": 0.003313811111111111
+  },
+  {
+    "trial": 1,
+    "single_best": 0.7872222222222223,
+    "available_answer_ceiling": 0.8824722222222222,
+    "candidate_count": 6,
+    "all_calls_cost": 0.008495424317777778,
+    "most_expensive_single_cost": 0.003299533333333333
+  },
+  {
+    "trial": 2,
+    "single_best": 0.7932083333333334,
+    "available_answer_ceiling": 0.8934444444444445,
+    "candidate_count": 6,
+    "all_calls_cost": 0.006144895416666667,
+    "most_expensive_single_cost": 0.003212108333333333
+  },
+  {
+    "trial": 3,
+    "single_best": 0.7786944444444445,
+    "available_answer_ceiling": 0.8823333333333334,
+    "candidate_count": 6,
+    "all_calls_cost": 0.006532280833333334,
+    "most_expensive_single_cost": 0.0033007944444444445
+  },
+  {
+    "trial": 4,
+    "single_best": 0.6469583333333334,
+    "available_answer_ceiling": 0.861375,
+    "candidate_count": 6,
+    "all_calls_cost": 0.0029973103055555552,
+    "most_expensive_single_cost": 0.002152073333333333
+  },
+  {
+    "trial": 5,
+    "single_best": 0.6449444444444445,
+    "available_answer_ceiling": 0.8575138888888889,
+    "candidate_count": 6,
+    "all_calls_cost": 0.0010048442355555555,
+    "most_expensive_single_cost": 0.00024068805555555554
+  },
+  {
+    "trial": 6,
+    "single_best": 0.6447222222222222,
+    "available_answer_ceiling": 0.8559444444444445,
+    "candidate_count": 6,
+    "all_calls_cost": 0.002870217844444444,
+    "most_expensive_single_cost": 0.002102948888888889
+  },
+  {
+    "trial": 7,
+    "single_best": 0.7856805555555555,
+    "available_answer_ceiling": 0.8901944444444444,
+    "candidate_count": 6,
+    "all_calls_cost": 0.006283478550000001,
+    "most_expensive_single_cost": 0.003307725
+  }
+]
