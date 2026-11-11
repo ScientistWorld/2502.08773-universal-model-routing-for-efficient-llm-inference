@@ -1,26 +1,12 @@
-# Train/Test Evaluation Design Notes
+# Train/Test Evaluation Design Notes (after hardening)
 
-## Checked
-
-- Read `scripts/evaluate_train.sh` and `scripts/evaluate_test.sh` side by side. Train calls `eval.train.score_curves` and writes `scoring/scores_train.json`; test calls `eval.test.score_curves` and writes `scoring/scores_test.json`.
-- Confirmed the train/test evaluators read method-emitted curve artifacts and do not import from `method/`.
-- Grepped for train/test cross-imports and forbidden paper-agreement metric names; none were present.
-- Confirmed `scoring/scores_train.json` and `scoring/scores_test.json` do not exist.
-- Ran `bash -n` on both train/test evaluation scripts.
-
-## Changed
-
-- Fixed a held-out split collapse: `eval/test/score_curves.py` no longer reuses the single emitted trial as a test slice. It now requires at least one odd-indexed held-out trial.
-- Added `slice: "train"` and `slice: "test"` markers to the generated train/test score files.
-- Added curve artifact sanity checks in both slices for minimum curve length, finite declared cost bounds, finite costs, costs inside the declared cost range, and finite qualities in `[0, 1]`.
-- Added three anti-shortcut metrics to both train and test scoring:
-  - `area25` for the cheapest quarter of the cost-quality curve.
-  - `quality_at_25` for low-budget point quality.
-  - `quality_at_75` for higher-budget quality recovery.
-- Added required `description` fields for every nonzero metric entry in `scoring/reference.json`.
-
-## Runtime Concerns For Next Iteration
-
-- The evaluator still trusts `outputs/routerbench_curves.json`; it does not recompute cost/quality from per-prompt route assignments. A future method could spoof plausible-looking curves unless the method-output contract is extended to include auditable per-prompt choices or predictions.
-- The new metrics are deterministic rescoring of the same emitted curves and should be lightweight, but they were not executed in this edit-only pass.
-- `scoring/TARGETS.md` still names only the original paper metrics. It was outside the allowed edit scope for this pass, but a later documentation pass should mention `area25`, `quality_at_25`, and `quality_at_75`.
+- **Submission:** `outputs/predictions/<method>/{train,test}.npz`, one `trial_XXX` array per trial (400 trials) of per-prompt × per-test-model error estimates in [0, 1].
+- **Test slice** (`scripts/evaluate_test.sh` → `eval/test/score.py`, no arguments):
+  - Scores every method directory on the 10,948 hidden prompts.
+  - Ground truth comes from `eval/test/downloads/routerbench_0shot.pkl`, sha256-verified on every run.
+  - The scorer owns the routing rule, the λ grid, the cost anchors, the QNC target and the trial pools.
+  - Invalid or missing predictions get the worst value in every metric.
+  - The output file is deleted before scoring.
+- **Train slice** (`scripts/evaluate_train.sh` → `eval/train/score.py`): same interface on each trial's 7,299 public dev-test prompts. The code is independent of `eval/test`.
+- **Data:** `eval/test/prepare.py` writes the method-visible public table, the hidden prompt texts and `trials.json`. `data/embed_prompts.py` writes frozen bge-m3 prompt embeddings.
+- **Audit:** see `HARDENING.md` for the audit (variants, shortcuts, noise).

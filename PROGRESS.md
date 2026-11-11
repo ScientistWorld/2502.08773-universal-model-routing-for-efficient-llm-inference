@@ -110,3 +110,18 @@ The evaluator was revised to use only the Python standard library, so `scripts/e
 - Paper: 400 independent trials. Reproduction job: 8 trials for the first compute submission. Reason: scaled down to keep the initial job quick while preserving the train/validation/test and model-pool procedure.
 - Paper: LearnedMap uses a two-hidden-layer MLP with batch normalization over Gecko embeddings. Reproduction: two-hidden-layer ReLU learned cluster map trained with the same UniRoute BCE objective over TF-IDF embeddings, omitting batch normalization. Reason: keeps the LearnedMap computation and loss while avoiding unavailable proprietary embeddings and extra deep-learning dependencies.
 - Paper: K-NN selects its neighbor count by validation area over training models. Reproduction: now implements that same validation protocol with a reduced candidate list to keep the CPU job lightweight.
+
+## Hardening (iteration 11, 2026-11-11)
+
+Rebuilt the evaluation so the hidden test routes from per-prompt error estimates against ground truth that only `eval/test/` holds, and restored the paper's protocol: bge-m3 frozen embeddings for Gecko, LearnedMap with BN + Adam, paper K ranges, 400 trials. Jobs `d8380fbe-c9c` (100 trials) and `381961df-e70` (400 trials, final) completed.
+
+Hidden-test area (400 trials), with the paper's value in parentheses:
+
+| Method | area |
+| --- | ---: |
+| UniRoute K-Means | 0.6875 (paper .712) |
+| UniRoute LearnedMap | 0.6859 (paper .711) |
+| K-NN | 0.6858 (paper .707) |
+| ZeroRouter | 0.6579 (paper .689) |
+
+K-Means beats K-NN by +0.0017 ± 0.0005 area. Details and shortcut audit: `HARDENING.md`.

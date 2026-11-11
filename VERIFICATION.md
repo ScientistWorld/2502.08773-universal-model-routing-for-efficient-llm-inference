@@ -27,3 +27,7 @@ The workspace is ready to serve as a research gym. Problem/evaluation/data separ
 - Ready for gym use: yes
 - Confidence: high
 - Key limitation: reproduction is scoped to RouterBench with TF-IDF prompt embeddings because the paper's Gecko embeddings are unavailable.
+
+## Post-hardening note (2026-11-11)
+
+This report describes the pre-hardening gym. The evaluator, data layout and scores were replaced in iteration 11; see `HARDENING.md`. `python validate.py --post-design` passes on the hardened gym (job `381961df-e70`).

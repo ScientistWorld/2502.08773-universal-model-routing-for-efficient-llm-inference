@@ -36,3 +36,7 @@
 
 ## Stop Justification
 - Completed at milestone `core_claim`.
+
+### [2026-11-11] - core_claim
+- Hardened the gym: the hidden test scores per-prompt error estimates against evaluator-owned labels, costs, anchors, targets and trials; the redteam shortcuts are closed (see HARDENING.md).
+- 400-trial paper-protocol rerun: UniRoute K-Means area 0.6875 > K-NN 0.6858 > ZeroRouter 0.6579 on hidden prompts (K-Means − K-NN = +0.0017 ± 0.0005).

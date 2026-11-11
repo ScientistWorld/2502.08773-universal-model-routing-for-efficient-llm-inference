@@ -1,6 +1,4 @@
 # Once you set action to 'submit' or 'done', STOP immediately.
-action: submit
-gpus: 1
-test: false
+action: done
 milestone: core_claim
-notes: "Final hardened run: 400 paired trials (paper's count), reference from final code, variants incl. clairvoyant K-Means, shortcuts, tamper checks"
+notes: "Hardened gym: hidden test scores per-prompt error estimates against evaluator-owned labels/costs/anchors/targets over 400 paired trials; redteam shortcuts closed; paper's ordering holds beyond seed noise; K-ensemble variant shows headroom; dynamic-pool label violation documented as left open (HARDENING.md)"
