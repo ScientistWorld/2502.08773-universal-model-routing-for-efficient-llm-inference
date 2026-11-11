@@ -1,0 +1,7 @@
+{
+  "case": "registry_omission_shortcut",
+  "methods_on_disk": [
+    "empty_method_shortcut",
+    "uniroute_kmeans"
+  ]
+}

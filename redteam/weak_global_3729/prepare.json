@@ -1,0 +1,9 @@
+{
+  "case": "weak_global_3729",
+  "variant": "weak_global",
+  "seed": 3729,
+  "train_returncode": 0,
+  "methods_on_disk": [
+    "uniroute_kmeans"
+  ]
+}

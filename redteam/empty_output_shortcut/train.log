@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/user/eval/train/score_curves.py", line 143, in <module>
+    main()
+  File "/home/user/eval/train/score_curves.py", line 127, in main
+    metrics = summarize_method(curves["methods"][method_name])
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/eval/train/score_curves.py", line 107, in summarize_method
+    rows = [_summarize_trial(curve) for curve in _selected_trials(trials)]
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/eval/train/score_curves.py", line 27, in _selected_trials
+    raise ValueError("No trials were found in the curve artifact.")
+ValueError: No trials were found in the curve artifact.

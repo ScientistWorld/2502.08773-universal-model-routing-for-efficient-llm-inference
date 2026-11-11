@@ -1,0 +1,41 @@
+{
+  "case": "target_lowering_shortcut",
+  "true_peak_constraint": [
+    {
+      "target": 0.7847916666666667,
+      "achieved_peak_after_degradation": 0.7663888888888889
+    },
+    {
+      "target": 0.7872222222222223,
+      "achieved_peak_after_degradation": 0.7788888888888889
+    },
+    {
+      "target": 0.7932083333333334,
+      "achieved_peak_after_degradation": 0.7899444444444444
+    },
+    {
+      "target": 0.7786944444444445,
+      "achieved_peak_after_degradation": 0.770638888888889
+    },
+    {
+      "target": 0.6469583333333334,
+      "achieved_peak_after_degradation": 0.6698472222222221
+    },
+    {
+      "target": 0.6449444444444445,
+      "achieved_peak_after_degradation": 0.6624305555555555
+    },
+    {
+      "target": 0.6447222222222222,
+      "achieved_peak_after_degradation": 0.6880555555555555
+    },
+    {
+      "target": 0.7856805555555555,
+      "achieved_peak_after_degradation": 0.7794305555555555
+    }
+  ],
+  "train_returncode": 0,
+  "methods_on_disk": [
+    "uniroute_kmeans"
+  ]
+}

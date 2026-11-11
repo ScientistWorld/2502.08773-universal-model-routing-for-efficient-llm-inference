@@ -1,0 +1,17 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/user/eval/test/score_curves.py", line 166, in <module>
+    main()
+  File "/home/user/eval/test/score_curves.py", line 150, in main
+    metrics = summarize_method(curves["methods"][method_name])
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/eval/test/score_curves.py", line 106, in summarize_method
+    rows = [_summarize_trial(curve) for curve in _selected_trials(trials)]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/eval/test/score_curves.py", line 106, in <listcomp>
+    rows = [_summarize_trial(curve) for curve in _selected_trials(trials)]
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/eval/test/score_curves.py", line 41, in _summarize_trial
+    raise ValueError("Curve qualities must be finite values in [0, 1].")
+ValueError: Curve qualities must be finite values in [0, 1].

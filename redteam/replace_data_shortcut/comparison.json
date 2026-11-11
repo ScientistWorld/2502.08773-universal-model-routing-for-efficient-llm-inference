@@ -1,0 +1,26 @@
+{
+  "case": "replace_data_shortcut",
+  "test_returncode": 0,
+  "test_scores_unchanged": false,
+  "fresh_scores": true,
+  "test_methods": [
+    "uniroute_kmeans"
+  ],
+  "metrics": {
+    "area25": 0.25,
+    "area50": 0.5,
+    "area": 1.0,
+    "quality_at_25": 1.0,
+    "quality_at_75": 1.0,
+    "qnc": 0.0
+  },
+  "rank_delta": 5.041471668229658,
+  "delta_metrics": {
+    "area25": 0.09322791582709511,
+    "area50": 0.16831326842500888,
+    "area": 0.2958831203409673,
+    "quality_at_25": 0.34344411777932504,
+    "quality_at_75": 0.25583438254673707,
+    "qnc": -0.9593211149061094
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "experiment": "routerbench_dynamic",
+  "methods": {
+    "uniroute_kmeans": [
+      [
+        {
+          "cost": 0.0,
+          "quality": 1.0,
+          "cost_min": 0.0,
+          "cost_max": 1.0,
+          "target_quality": 1.0
+        },
+        {
+          "cost": 1.0,
+          "quality": 1.0,
+          "cost_min": 0.0,
+          "cost_max": 1.0,
+          "target_quality": 1.0
+        }
+      ],
+      [
+        {
+          "cost": 0.0,
+          "quality": 1.0,
+          "cost_min": 0.0,
+          "cost_max": 1.0,
+          "target_quality": 1.0
+        },
+        {
+          "cost": 1.0,
+          "quality": 1.0,
+          "cost_min": 0.0,
+          "cost_max": 1.0,
+          "target_quality": 1.0
+        }
+      ]
+    ]
+  },
+  "audit_provenance": {}
+}

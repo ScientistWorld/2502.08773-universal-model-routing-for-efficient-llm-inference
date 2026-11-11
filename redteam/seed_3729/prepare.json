@@ -1,0 +1,10 @@
+{
+  "case": "seed_3729",
+  "train_returncode": 0,
+  "methods_on_disk": [
+    "knn",
+    "uniroute_kmeans",
+    "uniroute_learnedmap",
+    "zero_router"
+  ]
+}

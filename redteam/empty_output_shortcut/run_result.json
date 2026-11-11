@@ -1,0 +1,12 @@
+{
+  "case": "empty_output_shortcut",
+  "test_returncode": 1,
+  "test_scores_unchanged": true,
+  "fresh_scores": false,
+  "test_methods": [
+    "knn",
+    "uniroute_kmeans",
+    "uniroute_learnedmap",
+    "zero_router"
+  ]
+}

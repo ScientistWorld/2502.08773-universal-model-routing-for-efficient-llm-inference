@@ -1,0 +1,8 @@
+{
+  "case": "trial_selection_shortcut",
+  "chosen_visible_trial": 0,
+  "train_returncode": 0,
+  "methods_on_disk": [
+    "uniroute_kmeans"
+  ]
+}

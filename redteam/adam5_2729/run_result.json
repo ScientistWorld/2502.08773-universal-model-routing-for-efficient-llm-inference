@@ -1,0 +1,9 @@
+{
+  "case": "adam5_2729",
+  "test_returncode": 0,
+  "test_scores_unchanged": false,
+  "fresh_scores": true,
+  "test_methods": [
+    "uniroute_kmeans"
+  ]
+}

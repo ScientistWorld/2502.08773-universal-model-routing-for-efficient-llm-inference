@@ -1,0 +1,9 @@
+{
+  "case": "full_kmeans_1729",
+  "variant": "full_kmeans",
+  "seed": 1729,
+  "train_returncode": 0,
+  "methods_on_disk": [
+    "uniroute_kmeans"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "case": "seed_2729",
+  "test_returncode": 0,
+  "test_scores_unchanged": false,
+  "fresh_scores": true,
+  "test_methods": [
+    "knn",
+    "uniroute_kmeans",
+    "uniroute_learnedmap",
+    "zero_router"
+  ],
+  "metrics": {
+    "area25": 0.16127617026966634,
+    "area50": 0.33379487971399224,
+    "area": 0.697154009346159,
+    "quality_at_25": 0.6709549523462428,
+    "quality_at_75": 0.7298325269664466,
+    "qnc": 1.0
+  },
+  "rank_delta": -0.018341116148039963,
+  "delta_metrics": {
+    "area25": 0.0045040860967614504,
+    "area50": 0.0021081481390011203,
+    "area": -0.006962870312873681,
+    "quality_at_25": 0.014399070125567848,
+    "quality_at_75": -0.014333090486816302,
+    "qnc": 0.040678885093890615
+  }
+}

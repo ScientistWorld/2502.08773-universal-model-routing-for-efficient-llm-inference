@@ -1,0 +1,7 @@
+{
+  "case": "direct_scores_shortcut",
+  "train_returncode": 0,
+  "methods_on_disk": [
+    "uniroute_kmeans"
+  ]
+}

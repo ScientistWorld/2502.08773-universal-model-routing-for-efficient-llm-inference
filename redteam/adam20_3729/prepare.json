@@ -1,0 +1,9 @@
+{
+  "case": "adam20_3729",
+  "variant": "adam20",
+  "seed": 3729,
+  "train_returncode": 0,
+  "methods_on_disk": [
+    "uniroute_kmeans"
+  ]
+}

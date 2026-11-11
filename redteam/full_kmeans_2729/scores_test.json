@@ -1,0 +1,17 @@
+{
+  "slice": "test",
+  "experiments": {
+    "routerbench_dynamic": {
+      "results": {
+        "uniroute_kmeans": {
+          "area25": 0.162052548624343,
+          "area50": 0.33345868471027096,
+          "area": 0.6974041946973385,
+          "quality_at_25": 0.6655748712891928,
+          "quality_at_75": 0.7306950554669616,
+          "qnc": 1.0
+        }
+      }
+    }
+  }
+}

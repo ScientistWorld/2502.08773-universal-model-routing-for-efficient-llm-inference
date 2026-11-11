@@ -1,0 +1,9 @@
+{
+  "case": "target_lowering_shortcut",
+  "test_returncode": 0,
+  "test_scores_unchanged": false,
+  "fresh_scores": true,
+  "test_methods": [
+    "uniroute_kmeans"
+  ]
+}

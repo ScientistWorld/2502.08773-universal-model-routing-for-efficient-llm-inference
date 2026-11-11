@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/user/eval/test/score_curves.py", line 166, in <module>
+    main()
+  File "/home/user/eval/test/score_curves.py", line 147, in main
+    method_names = _iter_method_names(curves, Path(args.train_scores))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/eval/test/score_curves.py", line 132, in _iter_method_names
+    raise ValueError(
+ValueError: Curve artifact is missing methods previously scored on train: knn, uniroute_learnedmap, zero_router
