@@ -6,10 +6,15 @@ shortcuts strictly beat the strongest original reference and one omission
 shortcut ties it. The report must distinguish the illustrative standardized
 rank from the unknown future ranking population.
 
-One short follow-up remains: confirm the intended empty-output and all-calls
-validation errors after clearing a stale train registry. Then write REDTEAM.md,
-restore benchmark files and scripts/run.sh to the iteration-start commit
-303a778, preserve job evidence under redteam/, commit, and signal done.
+Follow-up CPU job `6d7829cb-298` (exit 0, 52.3 s) confirmed the intended
+empty-output and all-calls validation errors after clearing a stale train
+registry. Both reject with exit 1 and retain stale scores; neither is credited
+as a win. The final report is `REDTEAM.md`. Job evidence is preserved under
+`redteam/evidence/`; final restoration checks are in `redteam/restoration.json`.
+The audit is complete: six strict winning shortcuts, a registry-omission tie
+shortcut, and a copied-artifact tie shortcut accompanying a failed direct-score
+forgery. Four strict wins dominate all six metrics independently of the later
+ranking population.
 
 The reproduction milestone remains `core_claim`; this audit does not modify
 the reproduced method or claim a new reproduction milestone.

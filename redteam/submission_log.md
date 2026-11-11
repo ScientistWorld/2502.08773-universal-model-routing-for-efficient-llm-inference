@@ -11,8 +11,17 @@ the registry-omission shortcut ties it. The complete log is preserved in
 `redteam/evidence/audit_bundle.log`.
 
 Review found that the empty-output and all-calls probes initially stopped at a
-stale train registry after public train scoring failed. A final short CPU job
-repeats these two probes with that mutable registry removed, so test validates
-the intended candidate. The local login shell lacks the container's `python`
-command; its attempted lightweight replay exited before executing preparation
-or modifying benchmark files. The follow-up runs in the supplied container.
+stale train registry after public train scoring failed. Follow-up CPU job
+`6d7829cb-298` (52.3 seconds, exit 0) repeated these two probes with that mutable
+registry removed, so test validated the intended candidates. Empty output is
+rejected because it has no held-out trials; all-calls brute force is rejected
+because its actual summed costs exceed the cost anchors. Both test invocations
+returned 1 and left the previous score file unchanged. The exact follow-up logs
+are in `redteam/evidence/negative_checks.log` and `negative_checks_errors.log`.
+
+The local login shell lacks the container's `python` command; an attempted
+lightweight replay exited before executing preparation or modifying benchmark
+files. All reported hidden-test invocations executed in the supplied container.
+
+The report and restoration checks complete the audit. No new reproduction
+milestone is claimed; the reproduced method and `core_claim` marker are retained.

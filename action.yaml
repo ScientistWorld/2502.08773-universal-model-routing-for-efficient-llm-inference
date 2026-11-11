@@ -1,4 +1,2 @@
-action: submit
-gpus: 0
-test: false
-notes: "Confirm empty-output and all-calls rejection reasons after removing stale train registry; reuse cached outputs, no training. Main audit completed 29 cases and three seeds."
+action: done
+notes: "Audit complete: three seeds, twelve honest variants, six winning shortcuts; report and evidence saved, benchmark restored."
