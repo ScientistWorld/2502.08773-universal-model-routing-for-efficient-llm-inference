@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Write the method-visible RouterBench files from the evaluator-owned raw artifact.
+"""Write the method-visible label files from the evaluator-owned correctness table.
 
-Outputs (all under ``data/downloads/``, regenerated deterministically):
+Outputs (committed under ``data/llm_pool/``, regenerated deterministically):
 
-* ``routerbench_public.pkl``  - public prompts with every model's correctness and cost.
-* ``routerbench_hidden_prompts.pkl`` - hidden test prompts (text only, opaque ids).
-* ``trials.json`` - per-trial model pools and public train/validation/dev-test indices.
+* ``public_labels.json`` - the held-out prompt ids of each split, the
+  development pool's correctness on the ``val`` and ``dev`` prompts (with each
+  model's cost), and the hidden pool's correctness on the ``val`` prompts only,
+  under anonymous ids (no names, no costs).
+* ``trials.json`` - per-trial development pool, hidden test pool and
+  RouterBench tuning rows.
 
-Hidden-prompt correctness and costs never leave ``eval/test``.
+Hidden-pool correctness on the ``test`` prompts never leaves ``eval/test``.
 """
 
 from __future__ import annotations
@@ -19,93 +22,86 @@ from pathlib import Path
 import numpy as np
 
 from eval.test.common import (
-    DEV_FRACTION,
-    HIDDEN_FRACTION,
+    N_ROUTERBENCH,
     N_TRIALS,
-    RAW_PATH,
-    RAW_SHA256,
-    VAL_FRACTION,
-    load_raw,
+    POOL_SIZE,
+    RB_TUNE_FRACTION,
+    TABLE_PATH,
+    hidden_models,
+    load_table,
     make_trials,
-    partition,
 )
+
+DEV_MODELS = Path("data/llm_pool/dev_models.json")
+
+
+def _bits(arr: np.ndarray) -> str:
+    return "".join("1" if v > 0.5 else "0" for v in arr)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out-dir", default="data/downloads")
+    parser.add_argument("--out-dir", default="data/llm_pool")
     args = parser.parse_args()
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
-    import pandas as pd
+    table = load_table(TABLE_PATH)
+    raw = json.loads(TABLE_PATH.read_text(encoding="utf-8"))
+    dev_specs = json.loads(DEV_MODELS.read_text(encoding="utf-8"))["models"]
+    hid_specs = hidden_models()
+    split_rows = {s: np.flatnonzero(table.splits == s) for s in ("val", "dev", "test")}
 
-    raw = load_raw(RAW_PATH)
-    part = partition(raw)
-    n_total = len(raw.prompts)
-    pub, hid = part.public_rows, part.hidden_rows
-
-    columns = {
-        "prompt_id": [f"p{i:05d}" for i in range(len(pub))],
-        "prompt": raw.prompts[pub],
-        "eval_name": raw.tasks[pub],
+    labels = {
+        "description": (
+            "Held-out prompt ids per split (row order of predictions), the development pool's 0/1 "
+            "correctness on the val and dev prompts (cost = parameter count in billions), and the hidden "
+            "pool's correctness on the val prompts only (anonymous ids). Test-prompt correctness of the "
+            "hidden pool is evaluator-only."
+        ),
+        "ids_sha256": raw["ids_sha256"],
+        "ids": {s: [table.ids[i] for i in rows] for s, rows in split_rows.items()},
+        "dev_models": [
+            {
+                "slug": m["slug"],
+                "repo": m["repo"],
+                "cost": table.params_b[m["slug"]],
+                "val": _bits(table.correct[m["slug"]][split_rows["val"]]),
+                "dev": _bits(table.correct[m["slug"]][split_rows["dev"]]),
+            }
+            for m in dev_specs
+        ],
+        "hidden_models": [
+            {"anon": m["anon"], "val": _bits(table.correct[m["slug"]][split_rows["val"]])} for m in hid_specs
+        ],
     }
-    for j, name in enumerate(raw.model_names):
-        columns[name] = raw.correctness[pub, j]
-    for j, name in enumerate(raw.model_names):
-        columns[f"{name}|total_cost"] = raw.costs[pub, j]
-    pd.DataFrame(columns).to_pickle(out / "routerbench_public.pkl")
-    pd.DataFrame(
-        {"prompt_id": [f"h{i:05d}" for i in range(len(hid))], "prompt": raw.prompts[hid]}
-    ).to_pickle(out / "routerbench_hidden_prompts.pkl")
+    (out / "public_labels.json").write_text(json.dumps(labels, indent=1), encoding="utf-8")
 
-    trials = make_trials(len(pub), n_total, len(raw.model_names), N_TRIALS)
+    trials = make_trials(len(dev_specs), len(hid_specs), N_TRIALS)
     spec = {
         "description": (
-            "Trial t routes among test_models. Fit using train-model labels on public rows "
-            "'train', test-model labels on public rows 'val' only; score dev-test rows "
-            "(train slice) and every hidden prompt (test slice). Indices are public-table rows."
+            "Trial t routes among the 6 models of test_pool (hidden slice) and of dev_pool (train slice). "
+            "Router training may use RouterBench (all 11 models) on every row except rb_tune; rb_tune rows are "
+            "the training models' validation split (e.g. for hyper-parameter selection). Pool models are known "
+            "only through their correctness on the val prompts (public_labels.json)."
         ),
-        "model_names": raw.model_names,
-        "n_public": int(len(pub)),
-        "n_hidden": int(len(hid)),
-        "n_total": int(n_total),
-        "fractions": {
-            "hidden_test": HIDDEN_FRACTION,
-            "validation": VAL_FRACTION,
-            "dev_test": DEV_FRACTION,
-        },
+        "n_routerbench": N_ROUTERBENCH,
+        "rb_tune_fraction": RB_TUNE_FRACTION,
+        "pool_size": POOL_SIZE,
+        "dev_models": [m["slug"] for m in dev_specs],
+        "hidden_models": [m["anon"] for m in hid_specs],
         "trials": [
             {
                 "trial": tr["trial"],
-                "train_models": [raw.model_names[i] for i in tr["train_models"]],
-                "test_models": [raw.model_names[i] for i in tr["test_models"]],
-                "val": tr["val"].tolist(),
-                "dev_test": tr["dev_test"].tolist(),
+                "dev_pool": [dev_specs[i]["slug"] for i in tr["dev_pool"]],
+                "test_pool": [hid_specs[i]["anon"] for i in tr["test_pool"]],
+                "rb_tune": tr["rb_tune"].tolist(),
             }
             for tr in trials
         ],
     }
     (out / "trials.json").write_text(json.dumps(spec), encoding="utf-8")
-    manifest = {
-        "raw_sha256": RAW_SHA256,
-        "n_total": int(n_total),
-        "n_public": int(len(pub)),
-        "n_hidden": int(len(hid)),
-        "n_trials": len(trials),
-        "n_val": int(len(trials[0]["val"])),
-        "n_dev_test": int(len(trials[0]["dev_test"])),
-        "n_train": int(len(trials[0]["train"])),
-        "model_names": raw.model_names,
-        "public_mean_quality": {
-            name: float(np.mean(raw.correctness[pub, j])) for j, name in enumerate(raw.model_names)
-        },
-        "public_mean_cost": {
-            name: float(np.mean(raw.costs[pub, j])) for j, name in enumerate(raw.model_names)
-        },
-    }
-    (out / "public_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    print(json.dumps({k: v for k, v in manifest.items() if not isinstance(v, dict)}, indent=2))
+    print(json.dumps({s: len(r) for s, r in split_rows.items()}), f"{len(trials)} trials", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,16 @@
+{
+  "description": "Public development pool of open LLMs (train slice). cost = parameter count in billions, measured from the loaded weights when the correctness tables are built.",
+  "models": [
+    {"slug": "smollm2-135m-instruct", "repo": "HuggingFaceTB/SmolLM2-135M-Instruct", "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac"},
+    {"slug": "tinyllama-1.1b-chat", "repo": "TinyLlama/TinyLlama-1.1B-Chat-v1.0", "revision": "fe8a4ea1ffedaf415f4da2f062534de366a451e6"},
+    {"slug": "olmo2-1b-instruct", "repo": "allenai/OLMo-2-0425-1B-Instruct", "revision": "48d788eca847d4d7548f375ad03d3c9312f6139e"},
+    {"slug": "qwen2.5-1.5b-instruct", "repo": "Qwen/Qwen2.5-1.5B-Instruct", "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"},
+    {"slug": "qwen2-math-1.5b-instruct", "repo": "Qwen/Qwen2-Math-1.5B-Instruct", "revision": "19bd485b6474f7263545b4d5a1c29d78bcbf3a4f"},
+    {"slug": "falcon3-1b-instruct", "repo": "tiiuae/Falcon3-1B-Instruct", "revision": "28ba2251970a01dd1edc7ba7dad2eb71216ccfdf"},
+    {"slug": "llama3.2-3b-instruct", "repo": "unsloth/Llama-3.2-3B-Instruct", "revision": "006f5dcd1393c3add266de40994ba96225e9689d"},
+    {"slug": "falcon3-3b-instruct", "repo": "tiiuae/Falcon3-3B-Instruct", "revision": "411bb94318f94f7a5735b77109f456b1e74b42a1"},
+    {"slug": "phi4-mini-instruct", "repo": "microsoft/Phi-4-mini-instruct", "revision": "cfbefacb99257ffa30c83adab238a50856ac3083"},
+    {"slug": "falcon3-7b-instruct", "repo": "tiiuae/Falcon3-7B-Instruct", "revision": "1e57a0ecd176c7c139f289c60a74e57f887c3dfb"},
+    {"slug": "deepseek-llm-7b-chat", "repo": "deepseek-ai/deepseek-llm-7b-chat", "revision": "afbda8b347ec881666061fa67447046fc5164ec8"}
+  ]
+}

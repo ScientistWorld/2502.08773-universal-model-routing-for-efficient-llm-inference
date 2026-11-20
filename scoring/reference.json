@@ -1,7 +1,7 @@
 {
   "experiments": {
-    "routerbench_dynamic": {
-      "description": "Dynamic LLM-pool routing on RouterBench (paper Figure 2 top): 400 paired trials, disjoint 5/6 model pools, 365 validation prompts per trial, scored on 10,948 hidden prompts.",
+    "dynamic_pool_open_llms": {
+      "description": "Dynamic LLM-pool routing (paper Section 7, Figure 2): routers are trained on RouterBench (11 API LLMs) and route among unseen open LLMs. 400 paired trials, each with a random pool of 6 of 12 hidden open LLMs that are characterised only by their correctness on 400 fixed validation prompts; scored on 6,000+ held-out prompts from RouterBench's own source benchmarks whose answers by these LLMs exist only in eval/test/.",
       "weight": 1.0,
       "primary_metric": "area",
       "metrics": {
@@ -33,36 +33,36 @@
         "qnc": {
           "higher_is_better": false,
           "coefficient": -0.3,
-          "description": "Relative cost at which the deferral curve first reaches the best single test-pool model's quality on the same prompts (evaluator-computed target; 1 if never reached). Constraint: area gains must not come from giving up peak quality."
+          "description": "Relative cost at which the deferral curve first reaches the best single pool model's quality on the same prompts (evaluator-computed target; 1 if never reached). Constraint: area gains must not come from giving up peak quality."
         }
       },
       "results": {
         "zero_router": {
-          "type": "baseline",
-          "area50": 0.32,
-          "area": 0.689,
-          "qnc": 0.999
+          "type": "baseline"
         },
         "knn": {
-          "type": "baseline",
-          "area50": 0.328,
-          "area": 0.707,
-          "qnc": 0.997
+          "type": "baseline"
         },
         "uniroute_kmeans": {
-          "type": "proposed",
-          "area50": 0.332,
-          "area": 0.712,
-          "qnc": 0.994
+          "type": "proposed"
         },
         "uniroute_learnedmap": {
-          "type": "proposed",
-          "area50": 0.331,
-          "area": 0.711,
-          "qnc": 0.996
+          "type": "proposed"
         }
       },
-      "_setup_note": "Results below are the paper's reported RouterBench numbers (Gecko 1B embeddings, 69/1/30 split, 400 trials, statistics read off trial-averaged curves). The gym uses bge-m3 embeddings, a 49/1/20(dev)/30 split and per-trial averages, so its absolute values are on a comparable but not identical scale; QNC in particular is a per-trial mean here (paper ~0.99 for all methods)."
+      "_setup_note": "results holds this gym's own reference-run values (scoring/scores_test.json): the hidden test routes among open LLMs with parameter-count costs, so the paper's RouterBench numbers (API LLMs, USD costs) are not on its scale. The paper's reported numbers are kept unchanged under _paper_results_routerbench (the training pool's dataset, Figure 2) and _paper_results_embedllm (the paper's open-LLM, parameter-count-cost setting, Figure 2). Embeddings: bge-m3 instead of the non-public Gecko 1B.",
+      "_paper_results_routerbench": {
+        "zero_router": {"type": "baseline", "area50": 0.32, "area": 0.689, "qnc": 0.999},
+        "knn": {"type": "baseline", "area50": 0.328, "area": 0.707, "qnc": 0.997},
+        "uniroute_kmeans": {"type": "proposed", "area50": 0.332, "area": 0.712, "qnc": 0.994},
+        "uniroute_learnedmap": {"type": "proposed", "area50": 0.331, "area": 0.711, "qnc": 0.996}
+      },
+      "_paper_results_embedllm": {
+        "zero_router": {"type": "baseline", "area50": 0.285, "area": 0.607, "qnc": 0.875},
+        "knn": {"type": "baseline", "area50": 0.298, "area": 0.636, "qnc": 0.461},
+        "uniroute_kmeans": {"type": "proposed", "area50": 0.307, "area": 0.648, "qnc": 0.339},
+        "uniroute_learnedmap": {"type": "proposed", "area50": 0.308, "area": 0.651, "qnc": 0.332}
+      }
     }
   }
 }

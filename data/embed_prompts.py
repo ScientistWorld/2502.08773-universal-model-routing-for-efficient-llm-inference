@@ -3,13 +3,16 @@
 
 The paper embeds prompts with Gecko 1B, which is not publicly available.  This
 gym uses the public BAAI/bge-m3 dense embedding (CLS pooling, L2-normalised,
-first 512 tokens) as the frozen text embedder.  Output rows: public prompts
-first, then hidden prompts, in the order of the prepared tables.
+first 512 tokens) as the frozen text embedder.  Every prompt is embedded in
+the stored RouterBench format (``str`` of the message list).  Output rows:
+the RouterBench table's rows first, then the held-out prompts in
+``data/downloads/heldout_prompts.json`` order.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -31,9 +34,9 @@ def main() -> None:
 
     downloads = Path(args.downloads)
     out = downloads / "prompt_embeddings_bge-m3.npy"
-    public = pd.read_pickle(downloads / "routerbench_public.pkl")
-    hidden = pd.read_pickle(downloads / "routerbench_hidden_prompts.pkl")
-    texts = list(public["prompt"].astype(str)) + list(hidden["prompt"].astype(str))
+    rb = pd.read_pickle(downloads / "routerbench_0shot.pkl")["prompt"].astype(str).tolist()
+    held = json.loads((downloads / "heldout_prompts.json").read_text(encoding="utf-8"))["items"]
+    texts = rb + [it["prompt"] for it in held]
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     torch.manual_seed(0)
@@ -59,7 +62,7 @@ def main() -> None:
             cls = model(**enc).last_hidden_state[:, 0].float()
             cls = torch.nn.functional.normalize(cls, dim=-1)
             emb[idx] = cls.cpu().numpy()
-            if (b // args.batch_size) % 50 == 0:
+            if (b // args.batch_size) % 100 == 0:
                 print(f"[embed] {b + len(idx)}/{len(texts)} ({time.time() - start:.0f}s)", flush=True)
     if not np.all(np.isfinite(emb)):
         raise RuntimeError("non-finite embeddings")
@@ -68,8 +71,9 @@ def main() -> None:
         "model": "BAAI/bge-m3 (dense CLS, L2-normalised)",
         "max_length": args.max_length,
         "device": device,
-        "n_public": int(len(public)),
-        "n_hidden": int(len(hidden)),
+        "n_routerbench": len(rb),
+        "n_heldout": len(held),
+        "heldout_ids_sha256": hashlib.sha256("\n".join(it["id"] for it in held).encode()).hexdigest(),
         "dim": int(emb.shape[1]),
         "seconds": round(time.time() - start, 1),
     }

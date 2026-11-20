@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Development (train-slice) scorer for RouterBench dynamic-pool routing.
+"""Development (train-slice) scorer: dynamic-pool routing among the public dev LLMs.
 
-Reads the public RouterBench table and ``data/downloads/trials.json``.  Each
-method directory under ``outputs/predictions/`` provides ``train.npz`` with
-one array ``trial_XXX`` per trial: shape ``(n_dev_test_prompts,
-n_test_models)``, the estimated probability that each test-pool model answers
-each dev-test prompt incorrectly (values in [0, 1]; rows follow the trial's
-``dev_test`` index list, columns follow its ``test_models`` order).
+Reads ``data/llm_pool/public_labels.json`` (the development pool's 0/1
+correctness on the public ``dev`` prompts and each model's cost) and
+``data/llm_pool/trials.json``.  Each method directory under
+``outputs/predictions/`` provides ``train.npz`` with one array ``trial_XXX``
+per trial: shape ``(n_dev_prompts, 6)``, the estimated probability that each
+model of the trial's ``dev_pool`` answers each dev prompt incorrectly (values
+in [0, 1]; rows follow the ``dev`` ids of ``public_labels.json``, columns
+follow the trial's ``dev_pool`` order).
 
 The scorer applies the cost-adjusted routing rule over a fixed lambda sweep,
 computes realised quality and cost from the public labels, and summarises
@@ -23,12 +25,11 @@ from pathlib import Path
 
 import numpy as np
 
-EXPERIMENT = "routerbench_dynamic"
+EXPERIMENT = "dynamic_pool_open_llms"
 SLICE = "train"
 METRICS = ("area25", "area50", "area", "quality_at_25", "quality_at_75", "qnc")
 WORST = {"area25": 0.0, "area50": 0.0, "area": 0.0, "quality_at_25": 0.0, "quality_at_75": 0.0, "qnc": 1.0}
 N_LAMBDA = 400
-COST_SUFFIX = "|total_cost"
 
 
 def _lambda_grid(model_cost: np.ndarray) -> np.ndarray:
@@ -122,34 +123,32 @@ def _read_unchecked(path: Path, shapes: list[tuple[int, int]]) -> list[np.ndarra
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--predictions-dir", default="outputs/predictions")
-    parser.add_argument("--public", default="data/downloads/routerbench_public.pkl")
-    parser.add_argument("--trials", default="data/downloads/trials.json")
+    parser.add_argument("--labels", default="data/llm_pool/public_labels.json")
+    parser.add_argument("--trials", default="data/llm_pool/trials.json")
     parser.add_argument("--output", default="scoring/scores_train.json")
     parser.add_argument("--details", default="outputs/eval/details_train.json")
     parser.add_argument("--limit-trials", type=int, default=None, help="debug only")
     args = parser.parse_args()
 
-    import pandas as pd
-
     output = Path(args.output)
     if output.exists():
         output.unlink()
+    labels = json.loads(Path(args.labels).read_text(encoding="utf-8"))
     spec = json.loads(Path(args.trials).read_text(encoding="utf-8"))
-    names_all = spec["model_names"]
-    table = pd.read_pickle(args.public)
-    correct = table[names_all].to_numpy(float)
-    cost = table[[f"{m}{COST_SUFFIX}" for m in names_all]].to_numpy(float)
+    n_dev = len(labels["ids"]["dev"])
+    models = {m["slug"]: m for m in labels["dev_models"]}
+    correct = {s: np.frombuffer(m["dev"].encode("ascii"), dtype=np.uint8).astype(np.float64) - ord("0")
+               for s, m in models.items()}
     trials = spec["trials"][: args.limit_trials] if args.limit_trials else spec["trials"]
-    col = {m: j for j, m in enumerate(names_all)}
 
     pred_dir = Path(args.predictions_dir)
     methods = sorted(
         p.name for p in pred_dir.iterdir() if p.is_dir() and not p.name.startswith(".")
     ) if pred_dir.is_dir() else []
 
-    results, details = {}, {"n_trials": len(trials), "methods": {}}
+    results, details = {}, {"n_dev_prompts": n_dev, "n_trials": len(trials), "methods": {}}
     for name in methods:
-        shapes = [(len(tr["dev_test"]), len(tr["test_models"])) for tr in trials]
+        shapes = [(n_dev, len(tr["dev_pool"])) for tr in trials]
         try:
             preds = _read_predictions(pred_dir / name / "train.npz", shapes)
         except ValueError as exc:
@@ -159,12 +158,12 @@ def main() -> int:
             continue
         per_trial = []
         for tr, gamma in zip(trials, preds):
-            rows = np.asarray(tr["dev_test"], dtype=np.int64)
-            cols = [col[m] for m in tr["test_models"]]
-            per_trial.append(_summarise(gamma, correct[np.ix_(rows, cols)], cost[np.ix_(rows, cols)]))
+            corr = np.stack([correct[s] for s in tr["dev_pool"]], axis=1)
+            cost = np.tile(np.asarray([float(models[s]["cost"]) for s in tr["dev_pool"]]), (n_dev, 1))
+            per_trial.append(_summarise(gamma, corr, cost))
         results[name] = {k: float(np.mean([r[k] for r in per_trial])) for k in METRICS}
         details["methods"][name] = {"status": "ok", "per_trial": {k: [r[k] for r in per_trial] for k in METRICS}}
-        print(f"[eval/train] {name}: " + ", ".join(f"{k}={results[name][k]:.4f}" for k in METRICS))
+        print(f"[eval/train] {name}: " + ", ".join(f"{k}={results[name][k]:.4f}" for k in METRICS), flush=True)
 
     scores = {"slice": SLICE, "experiments": {EXPERIMENT: {"results": results}}}
     output.parent.mkdir(parents=True, exist_ok=True)

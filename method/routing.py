@@ -1,12 +1,12 @@
 """UniRoute (K-Means, LearnedMap) and dynamic-pool baselines (ZeroRouter, K-NN).
 
-Every router returns gamma[x, h]: the estimated probability that test-pool model
-h answers prompt x incorrectly.  Test-pool models are only observed through
-their correctness on the small validation set; training-pool models are
-observed on the training prompts.  Hyper-parameters (K) are chosen with the
-paper's validation protocol (Appendix F.1): represent the *training* models,
-route validation prompts among them, and keep the K with the largest area under
-the validation deferral curve.
+Every router returns gamma[x, h]: the estimated probability that pool model h
+answers prompt x incorrectly.  Pool (test-time) models are only observed
+through their correctness on the small validation set; training models
+(RouterBench) are observed on the training prompts.  Hyper-parameters (K) are
+chosen with the paper's validation protocol (Appendix F.1): represent the
+*training* models, route their validation (tuning) prompts among them, and
+keep the K with the largest area under the validation deferral curve.
 """
 
 from __future__ import annotations
@@ -61,13 +61,14 @@ def deferral_area(gamma: np.ndarray, correct: np.ndarray, cost: np.ndarray) -> f
 class TrialInputs:
     """All information a dynamic-pool router may use in one trial."""
 
-    emb_train: np.ndarray  # (n_train, d) training prompts
-    emb_val: np.ndarray  # (n_val, d) validation prompts
-    emb_eval: np.ndarray  # (n_eval, d) prompts to route (no labels)
+    emb_train: np.ndarray  # (n_train, d) training prompts (RouterBench)
     train_correct: np.ndarray  # (n_train, M_tr) training-model correctness on training prompts
-    val_correct_train_models: np.ndarray  # (n_val, M_tr)
-    val_cost_train_models: np.ndarray  # (n_val, M_tr)
-    val_correct_test_models: np.ndarray  # (n_val, M_te)
+    emb_tune: np.ndarray  # (n_tune, d) training models' validation prompts (RouterBench)
+    tune_correct: np.ndarray  # (n_tune, M_tr)
+    tune_cost: np.ndarray  # (n_tune, M_tr)
+    emb_val: np.ndarray  # (n_val, d) validation prompts that characterise the pool models
+    val_correct: np.ndarray  # (n_val, M_te) pool-model correctness on the validation prompts
+    emb_eval: np.ndarray  # (n_eval, d) prompts to route (no labels)
     seed: int
     extras: dict = field(default_factory=dict)
 
@@ -93,7 +94,7 @@ def zero_router(inp: TrialInputs) -> np.ndarray:
     the scorer's linear interpolation between consecutive points is the
     Pareto-random mixture of two neighbouring models.
     """
-    err = 1.0 - inp.val_correct_test_models.mean(axis=0)
+    err = 1.0 - inp.val_correct.mean(axis=0)
     return np.tile(err, (inp.emb_eval.shape[0], 1))
 
 
@@ -115,13 +116,13 @@ def knn_candidates(n_val: int) -> list[int]:
 
 def knn_select_k(inp: TrialInputs) -> tuple[int, dict[int, float]]:
     cands = knn_candidates(inp.emb_val.shape[0])
-    nn = _top_neighbours(inp.emb_val, inp.emb_train, max(cands))
-    errs = 1.0 - inp.train_correct[nn]  # (n_val, kmax, M_tr)
+    nn = _top_neighbours(inp.emb_tune, inp.emb_train, max(cands))
+    errs = 1.0 - inp.train_correct[nn]  # (n_tune, kmax, M_tr)
     csum = np.cumsum(errs, axis=1)
     areas = {}
     for k in cands:
         gamma = csum[:, k - 1, :] / k
-        areas[k] = deferral_area(gamma, inp.val_correct_train_models, inp.val_cost_train_models)
+        areas[k] = deferral_area(gamma, inp.tune_correct, inp.tune_cost)
     best = max(cands, key=lambda k: (areas[k], -k))
     return best, areas
 
@@ -133,7 +134,7 @@ def knn_router(inp: TrialInputs, k: int | None = None) -> tuple[np.ndarray, dict
     else:
         areas = {}
     nn = _top_neighbours(inp.emb_eval, inp.emb_val, k)
-    gamma = (1.0 - inp.val_correct_test_models)[nn].mean(axis=1)
+    gamma = (1.0 - inp.val_correct)[nn].mean(axis=1)
     return gamma, {"k": int(k), "val_area": areas.get(k)}
 
 
@@ -158,6 +159,7 @@ class KMeansFit:
     k: int
     model: object
     train_assign: np.ndarray
+    tune_assign: np.ndarray
     val_assign: np.ndarray
     eval_assign: np.ndarray
     train_psi: np.ndarray  # (K, M_tr) training-model errors from the training set
@@ -169,11 +171,12 @@ def kmeans_fits(inp: TrialInputs) -> dict[int, KMeansFit]:
     for k in kmeans_candidates(inp.emb_val.shape[0]):
         km = fit_kmeans(inp.emb_train, k, inp.seed)
         train_assign = km.labels_.astype(np.int64)
+        tune_assign = km.predict(inp.emb_tune).astype(np.int64)
         val_assign = km.predict(inp.emb_val).astype(np.int64)
         eval_assign = km.predict(inp.emb_eval).astype(np.int64)
         psi_tr = cluster_error_table(train_assign, inp.train_correct, k)
-        area = deferral_area(psi_tr[val_assign], inp.val_correct_train_models, inp.val_cost_train_models)
-        fits[k] = KMeansFit(k, km, train_assign, val_assign, eval_assign, psi_tr, area)
+        area = deferral_area(psi_tr[tune_assign], inp.tune_correct, inp.tune_cost)
+        fits[k] = KMeansFit(k, km, train_assign, tune_assign, val_assign, eval_assign, psi_tr, area)
     return fits
 
 
@@ -182,7 +185,7 @@ def uniroute_kmeans(inp: TrialInputs, fits: dict[int, KMeansFit] | None = None):
     fits = fits if fits is not None else kmeans_fits(inp)
     k = max(fits, key=lambda c: (fits[c].val_area, -c))
     fit = fits[k]
-    psi_te = cluster_error_table(fit.val_assign, inp.val_correct_test_models, k)
+    psi_te = cluster_error_table(fit.val_assign, inp.val_correct, k)
     gamma = psi_te[fit.eval_assign]
     return gamma, {"k": int(k), "val_area": {int(c): f.val_area for c, f in fits.items()}}
 
@@ -266,12 +269,12 @@ def uniroute_learnedmap(inp: TrialInputs, fits: dict[int, KMeansFit] | None = No
     areas = {}
     for k, fit in fits.items():
         net = train_learned_map(inp.emb_train, train_errors, fit.train_psi, inp.seed + 7919 * k)
-        probs_val = predict_map(net, inp.emb_val)
-        areas[k] = deferral_area(probs_val @ fit.train_psi, inp.val_correct_train_models, inp.val_cost_train_models)
+        probs_tune = predict_map(net, inp.emb_tune)
+        areas[k] = deferral_area(probs_tune @ fit.train_psi, inp.tune_correct, inp.tune_cost)
         if best is None or (areas[k], -k) > (areas[best[0]], -best[0]):
             best = (k, net)
     k, net = best
-    psi_te = cluster_error_table(fits[k].val_assign, inp.val_correct_test_models, k)
+    psi_te = cluster_error_table(fits[k].val_assign, inp.val_correct, k)
     gamma = predict_map(net, inp.emb_eval) @ psi_te
     return np.clip(gamma, 0.0, 1.0), {"k": int(k), "val_area": {int(c): a for c, a in areas.items()}}
 

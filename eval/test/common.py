@@ -1,28 +1,35 @@
-"""Evaluator-owned definition of the RouterBench dynamic-pool benchmark.
+"""Evaluator-owned definition of the dynamic-pool routing benchmark.
 
-The scorer (``eval/test/score.py``) reads method predictions from
-``outputs/predictions/<method>/test.npz``; this module supplies the ground truth
-and the deferral-curve metrics applied to those predictions.
+Routers are trained on RouterBench (11 API LLMs, every label public) and must
+route among *unseen* open LLMs.  The hidden test pool is twelve open LLMs
+whose answers exist only here: ``eval/test/llm_correctness.json`` holds every
+pool LLM's 0/1 correctness on every held-out prompt (built once by
+``eval/test/llm_eval.py``), and ``eval/test/hidden_models.json`` maps the
+anonymous ids methods see to the models.  Methods only ever see a hidden
+model's correctness on the 400 validation prompts.
 
-Everything that fixes the "other side" of the comparison lives here: the raw
-ground-truth artifact (verified by checksum), the fixed public/hidden prompt
-partition, the trial definitions (model pools and prompt splits) and the
-deferral-curve metrics.  Only ``eval/test`` reads the raw artifact; methods see
-the public files written by ``eval.test.prepare``.
+This module fixes everything on the other side of the comparison: the
+correctness table (sha256-pinned), the model costs (parameter count), the
+trials (pools and RouterBench tuning rows), the routing rule, the cost sweep,
+the cost anchors, the quality target and the metrics.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
-RAW_PATH = Path("eval/test/downloads/routerbench_0shot.pkl")
-RAW_SHA256 = "ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d36d"
+TABLE_PATH = Path("eval/test/llm_correctness.json")
+# sha256 of the committed correctness table (written when the table is built);
+# every scoring run checks the table it reads against it.
+TABLE_SHA256_PATH = Path("eval/test/llm_correctness.sha256")
+HIDDEN_MODELS_PATH = Path("eval/test/hidden_models.json")
 
-EXPERIMENT = "routerbench_dynamic"
+EXPERIMENT = "dynamic_pool_open_llms"
 METRICS = ("area25", "area50", "area", "quality_at_25", "quality_at_75", "qnc")
 WORST = {
     "area25": 0.0,
@@ -33,30 +40,23 @@ WORST = {
     "qnc": 1.0,
 }
 
-# Fixed protocol constants (paper: 30% test, 1% validation for RouterBench,
-# disjoint 50/50 model pools; dev-test prompts are carved from the public pool).
-PARTITION_SEED = 20250212
-HIDDEN_FRACTION = 0.30
-VAL_FRACTION = 0.01
-DEV_FRACTION = 0.20
+# Protocol constants.  Paper: 400 trials, a random pool of unseen test LLMs per
+# trial, 1% of RouterBench as the validation (tuning) split of training LLMs.
 TRIAL_SEED = 1729
-N_TRIALS = 400  # the paper's 400 independent trials
+N_TRIALS = 400
+POOL_SIZE = 6
+N_ROUTERBENCH = 36497
+RB_TUNE_FRACTION = 0.01
 N_LAMBDA = 400
 
 
 @dataclass(frozen=True)
-class RawData:
-    prompts: np.ndarray
+class Table:
+    ids: list[str]
     tasks: np.ndarray
-    correctness: np.ndarray
-    costs: np.ndarray
-    model_names: list[str]
-
-
-@dataclass(frozen=True)
-class Partition:
-    public_rows: np.ndarray
-    hidden_rows: np.ndarray
+    splits: np.ndarray
+    correct: dict[str, np.ndarray]  # slug -> (n_items,) 0/1
+    params_b: dict[str, float]  # slug -> parameter count (billions) = cost
 
 
 def sha256_file(path: Path) -> str:
@@ -67,101 +67,58 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def verify_raw(path: Path = RAW_PATH) -> None:
+def load_table(path: Path = TABLE_PATH) -> Table:
     if not path.is_file():
-        raise FileNotFoundError(
-            f"Ground-truth artifact {path} is missing; run scripts/download.sh."
-        )
+        raise FileNotFoundError(f"correctness table {path} is missing (build it with eval/test/llm_eval.py)")
+    expected = TABLE_SHA256_PATH.read_text(encoding="utf-8").split()[0]
     found = sha256_file(path)
-    if found != RAW_SHA256:
-        raise ValueError(
-            f"Ground-truth artifact {path} has sha256 {found}, expected {RAW_SHA256}."
-        )
-
-
-def load_raw(path: Path = RAW_PATH) -> RawData:
-    import pandas as pd
-
-    verify_raw(path)
-    df = pd.read_pickle(path)
-    cost_suffix = "|total_cost"
-    response_suffix = "|model_response"
-    reserved = {"sample_id", "prompt", "eval_name", "oracle_model_to_route_to"}
-    model_names = [
-        c
-        for c in df.columns
-        if c not in reserved and not c.endswith(cost_suffix) and not c.endswith(response_suffix)
-    ]
-    model_names = [m for m in model_names if f"{m}{cost_suffix}" in df.columns]
-    correctness = (
-        df[model_names].apply(pd.to_numeric, errors="coerce").fillna(0.0).to_numpy(float)
-    )
-    costs = (
-        df[[f"{m}{cost_suffix}" for m in model_names]]
-        .apply(pd.to_numeric, errors="coerce")
-        .to_numpy(float, copy=True)
-    )
-    for j in range(costs.shape[1]):
-        bad = ~np.isfinite(costs[:, j])
-        if bad.any():
-            costs[bad, j] = float(np.mean(costs[~bad, j]))
-    return RawData(
-        prompts=df["prompt"].astype(str).to_numpy(),
-        tasks=df["eval_name"].astype(str).to_numpy(),
-        correctness=correctness,
-        costs=costs,
-        model_names=list(model_names),
+    if found != expected:
+        raise ValueError(f"{path} has sha256 {found}, expected {expected}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    items = data["items"]
+    correct, params = {}, {}
+    for slug, m in data["models"].items():
+        bits = np.frombuffer(m["correct"].encode("ascii"), dtype=np.uint8) - ord("0")
+        if bits.shape[0] != len(items) or bits.min() < 0 or bits.max() > 1:
+            raise ValueError(f"{path}: malformed correctness for {slug}")
+        correct[slug] = bits.astype(np.float64)
+        params[slug] = float(m["params_b"])
+    return Table(
+        ids=[it["id"] for it in items],
+        tasks=np.asarray([it["task"] for it in items]),
+        splits=np.asarray([it["split"] for it in items]),
+        correct=correct,
+        params_b=params,
     )
 
 
-def partition(raw: RawData) -> Partition:
-    """Fixed public/hidden split, stratified by task, never splitting duplicates."""
-    n = len(raw.prompts)
-    group_of_row = np.empty(n, dtype=np.int64)
-    first_task: list[str] = []
-    index: dict[str, int] = {}
-    for i, text in enumerate(raw.prompts):
-        g = index.get(text)
-        if g is None:
-            g = len(first_task)
-            index[text] = g
-            first_task.append(raw.tasks[i])
-        group_of_row[i] = g
-    group_task = np.asarray(first_task)
-    hidden_group = np.zeros(len(first_task), dtype=bool)
-    rng = np.random.default_rng(PARTITION_SEED)
-    for task in sorted(set(first_task)):
-        gids = rng.permutation(np.flatnonzero(group_task == task))
-        hidden_group[gids[: int(round(HIDDEN_FRACTION * len(gids)))]] = True
-    hidden_mask = hidden_group[group_of_row]
-    return Partition(
-        public_rows=np.flatnonzero(~hidden_mask),
-        hidden_rows=np.flatnonzero(hidden_mask),
-    )
+def hidden_models(path: Path = HIDDEN_MODELS_PATH) -> list[dict]:
+    """Hidden pool in anonymous-id order (the column order of every test pool)."""
+    models = json.loads(path.read_text(encoding="utf-8"))["models"]
+    return sorted(models, key=lambda m: m["anon"])
 
 
-def make_trials(n_public: int, n_total: int, n_models: int, n_trials: int = N_TRIALS) -> list[dict]:
-    """Trial t: disjoint model pools plus a public train/validation/dev-test split.
+def make_trials(n_dev_models: int, n_hidden_models: int, n_trials: int = N_TRIALS,
+                n_routerbench: int = N_ROUTERBENCH) -> list[dict]:
+    """Trial t: a random development pool, a random hidden test pool and RouterBench tuning rows.
 
-    The hidden prompts are the test portion of every trial.  Indices refer to
-    rows of the public table (sorted original order).
+    Pools are column indices (sorted) into the development / hidden model lists;
+    ``rb_tune`` are RouterBench rows held out from router training in that trial
+    (the paper's 1% validation split for the training LLMs).
     """
-    n_val = int(round(VAL_FRACTION * n_total))
-    n_dev = int(round(DEV_FRACTION * n_total))
-    n_train_models = n_models // 2
+    n_tune = int(round(RB_TUNE_FRACTION * n_routerbench))
     trials = []
     for t in range(n_trials):
-        rng = np.random.default_rng([TRIAL_SEED, t])
-        mperm = rng.permutation(n_models)
-        pperm = rng.permutation(n_public)
+        # independent streams, so the hidden pools never depend on public files
+        dev = np.random.default_rng([TRIAL_SEED, t, 1])
+        rows = np.random.default_rng([TRIAL_SEED, t, 2])
+        hidden = np.random.default_rng([TRIAL_SEED, t, 3])
         trials.append(
             {
                 "trial": t,
-                "train_models": np.sort(mperm[:n_train_models]),
-                "test_models": np.sort(mperm[n_train_models:]),
-                "val": np.sort(pperm[:n_val]),
-                "dev_test": np.sort(pperm[n_val : n_val + n_dev]),
-                "train": np.sort(pperm[n_val + n_dev :]),
+                "dev_pool": np.sort(dev.choice(n_dev_models, POOL_SIZE, replace=False)),
+                "test_pool": np.sort(hidden.choice(n_hidden_models, POOL_SIZE, replace=False)),
+                "rb_tune": np.sort(rows.choice(n_routerbench, n_tune, replace=False)),
             }
         )
     return trials

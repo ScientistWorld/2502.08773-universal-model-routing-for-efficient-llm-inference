@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Hidden-test scorer for RouterBench dynamic-pool routing.
+"""Hidden-test scorer: dynamic-pool routing among unseen open LLMs.
 
 Every method directory under ``outputs/predictions/`` is scored (plus any
 method registered in ``scoring/scores_train.json``).  A method provides
 ``test.npz`` with one array ``trial_XXX`` per trial: shape
-``(n_hidden_prompts, n_test_models)``, the estimated probability that each
-test-pool model answers each hidden prompt incorrectly (values in [0, 1];
-rows follow ``routerbench_hidden_prompts.pkl``, columns follow the trial's
-``test_models`` order).
+``(n_test_prompts, 6)``, the estimated probability that each model of the
+trial's hidden ``test_pool`` answers each held-out test prompt incorrectly
+(values in [0, 1]; rows follow the ``test`` ids of
+``data/llm_pool/public_labels.json``, columns follow the trial's ``test_pool``
+order in ``data/llm_pool/trials.json``).
 
-The scorer owns everything else: hidden correctness and per-prompt costs (from
-the checksum-verified raw artifact), the model pools of each trial, the
-lambda sweep, the relative-cost anchors and the quality-neutral target.  A
-missing, malformed or out-of-range prediction fails the whole method, which
-then receives the worst value of every metric.
+The scorer owns everything else: the hidden models' correctness on the test
+prompts and their costs (from the sha256-pinned table in ``eval/test``), the
+pools of each trial, the lambda sweep, the relative-cost anchors and the
+quality-neutral target.  A missing, malformed or out-of-range prediction fails
+the whole method, which then receives the worst value of every metric.
 """
 
 from __future__ import annotations
@@ -29,11 +30,12 @@ from eval.test.common import (
     EXPERIMENT,
     METRICS,
     N_TRIALS,
-    RAW_PATH,
+    POOL_SIZE,
+    TABLE_PATH,
     WORST,
-    load_raw,
+    hidden_models,
+    load_table,
     make_trials,
-    partition,
     trial_metrics,
 )
 
@@ -47,9 +49,10 @@ def _method_names(pred_dir: Path, train_scores: Path) -> list[str]:
     if train_scores.is_file():
         try:
             data = json.loads(train_scores.read_text(encoding="utf-8"))
-            results = data.get("experiments", {}).get(EXPERIMENT, {}).get("results", {})
-            if isinstance(results, dict):
-                names.update(str(k) for k in results if not str(k).startswith("_"))
+            for exp in (data.get("experiments") or {}).values():
+                results = exp.get("results", {}) if isinstance(exp, dict) else {}
+                if isinstance(results, dict):
+                    names.update(str(k) for k in results if not str(k).startswith("_"))
         except (OSError, ValueError, AttributeError):
             pass
     return sorted(names)
@@ -106,7 +109,7 @@ def main() -> int:
     parser.add_argument("--output", default="scoring/scores_test.json")
     parser.add_argument("--train-scores", default="scoring/scores_train.json")
     parser.add_argument("--details", default="outputs/eval/details_test.json")
-    parser.add_argument("--raw", default=str(RAW_PATH))
+    parser.add_argument("--table", default=str(TABLE_PATH))
     parser.add_argument("--limit-trials", type=int, default=None, help="debug only")
     args = parser.parse_args()
 
@@ -119,42 +122,39 @@ def main() -> int:
     worst = {m: dict(WORST) for m in names}
 
     try:
-        raw = load_raw(Path(args.raw))
+        table = load_table(Path(args.table))
+        pool = hidden_models()
+        rows = np.flatnonzero(table.splits == "test")
+        correct = np.stack([table.correct[m["slug"]][rows] for m in pool], axis=1)
+        cost = np.tile(np.asarray([table.params_b[m["slug"]] for m in pool], dtype=float), (len(rows), 1))
+        if len(rows) == 0 or not np.all(cost > 0):
+            raise ValueError("empty test split or non-positive model cost")
     except Exception as exc:  # noqa: BLE001
         print(f"[eval/test] ground truth unavailable: {exc}", file=sys.stderr)
         _write(output, worst, {"error": str(exc)}, details_path)
         return 2
 
-    part = partition(raw)
-    trials = make_trials(len(part.public_rows), len(raw.prompts), len(raw.model_names), N_TRIALS)
+    trials = make_trials(POOL_SIZE, len(pool), N_TRIALS)
     if args.limit_trials:
         trials = trials[: args.limit_trials]
-    hidden = part.hidden_rows
-    correct_h = raw.correctness[hidden]
-    cost_h = raw.costs[hidden]
 
     results: dict[str, dict[str, float]] = {}
-    details: dict = {"n_hidden": int(len(hidden)), "n_trials": len(trials), "methods": {}}
+    details: dict = {"n_test_prompts": int(len(rows)), "n_trials": len(trials), "methods": {}}
     for name in names:
         try:
-            preds = _load_predictions(
-                pred_dir / name / "test.npz", len(trials), len(hidden), len(trials[0]["test_models"])
-            )
+            preds = _load_predictions(pred_dir / name / "test.npz", len(trials), len(rows), POOL_SIZE)
         except ValueError as exc:
             print(f"[eval/test] {name}: FAILED ({exc}) -> worst values", file=sys.stderr)
             results[name] = dict(WORST)
             details["methods"][name] = {"status": f"failed: {exc}"}
             continue
-        rows = []
+        per_trial = []
         for tr, gamma in zip(trials, preds):
-            cols = tr["test_models"]
-            rows.append(trial_metrics(gamma, correct_h[:, cols], cost_h[:, cols]))
-        results[name] = {k: float(np.mean([r[k] for r in rows])) for k in METRICS}
-        details["methods"][name] = {
-            "status": "ok",
-            "per_trial": {k: [r[k] for r in rows] for k in METRICS},
-        }
-        print(f"[eval/test] {name}: " + ", ".join(f"{k}={results[name][k]:.4f}" for k in METRICS))
+            cols = tr["test_pool"]
+            per_trial.append(trial_metrics(gamma, correct[:, cols], cost[:, cols]))
+        results[name] = {k: float(np.mean([r[k] for r in per_trial])) for k in METRICS}
+        details["methods"][name] = {"status": "ok", "per_trial": {k: [r[k] for r in per_trial] for k in METRICS}}
+        print(f"[eval/test] {name}: " + ", ".join(f"{k}={results[name][k]:.4f}" for k in METRICS), flush=True)
 
     _write(output, results, details, details_path)
     return 0
