@@ -1,4 +1,8 @@
 # Once you set action to 'submit' or 'done', STOP immediately.
-action: done
+# Do NOT sleep, poll, or wait for jobs. The system reads this file
+# only after your turn ends.
+action: submit
+gpus: 1
+test: true
 milestone: core_claim
-notes: "Hardened gym: hidden test scores per-prompt error estimates against evaluator-owned labels/costs/anchors/targets over 400 paired trials; redteam shortcuts closed; paper's ordering holds beyond seed noise; K-ensemble variant shows headroom; dynamic-pool label violation documented as left open (HARDENING.md)"
+notes: "Dry run of the new open-LLM hidden test: build held-out prompts, smoke-test all 23 open LLMs on 4 prompts per task, run the downstream pipeline (prepare, embeddings, methods, scorers, audit) on a fake table for 2 trials, then start caching real LLM correctness until the node limit."
