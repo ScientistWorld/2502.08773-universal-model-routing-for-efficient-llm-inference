@@ -306,6 +306,24 @@ def evaluate_model(spec: dict, items: list[dict], device: str, cache: Path) -> d
     return result
 
 
+def pick_devices(n: int) -> list[str]:
+    """The n least-used GPUs (every GPU of the node can be visible to the job), else CPU."""
+    import subprocess
+
+    import torch
+
+    if not torch.cuda.is_available():
+        return ["cpu"]
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.used", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, check=True).stdout
+        used = sorted((float(m), int(i)) for i, m in (line.split(",") for line in out.strip().splitlines()))
+        idx = [i for _, i in used[:n]]
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        idx = list(range(min(n, torch.cuda.device_count())))
+    return [f"cuda:{i}" for i in idx]
+
+
 def model_specs() -> list[dict]:
     specs = []
     for m in json.loads(DEV_MODELS.read_text(encoding="utf-8"))["models"]:
@@ -365,9 +383,10 @@ def main() -> int:
 
     import multiprocessing as mp
 
-    import torch
-
+    os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")  # nvidia-smi and torch agree on indices
     from data.heldout import build_items
+
+    devices = pick_devices(int(os.environ.get("LLM_EVAL_GPUS", "1")))
 
     cache = Path(args.cache)
     cache.mkdir(parents=True, exist_ok=True)
@@ -384,7 +403,7 @@ def main() -> int:
         failed = []
         for spec in specs:
             try:
-                r = evaluate_model(spec, keep, "cuda:0" if torch.cuda.is_available() else "cpu", cache)
+                r = evaluate_model(spec, keep, devices[0], cache)
                 print(f"[smoke] {spec['slug']} letters={ {k: len(v) for k, v in r['letter_token_ids'].items()} } "
                       f"gsm8k sample: {[p for p, it in zip(r['pred'], keep) if it['task'] == 'gsm8k'][:1]!r:.300}", flush=True)
             except Exception:  # noqa: BLE001
@@ -393,7 +412,7 @@ def main() -> int:
         print(f"[smoke] failed: {failed}", flush=True)
         return 1 if failed else 0
 
-    n_gpu = max(1, torch.cuda.device_count())
+    n_gpu = len(devices)
     todo = [s for s in specs if not (cache / f"{s['slug']}.json").is_file()]
     loads = [0.0] * n_gpu
     plan: list[list[dict]] = [[] for _ in range(n_gpu)]
@@ -403,7 +422,6 @@ def main() -> int:
         g = loads.index(min(loads))
         plan[g].append(s)
         loads[g] += sizes[s["slug"]]
-    devices = [f"cuda:{g}" for g in range(n_gpu)] if torch.cuda.is_available() else ["cpu"]
     print(f"[llm_eval] {len(specs) - len(todo)} cached, {len(todo)} to run on {devices}", flush=True)
     failed: list[str] = []
     if len(devices) == 1:
