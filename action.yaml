@@ -2,7 +2,7 @@
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
 action: submit
-gpus: 1
-test: true
+gpus: 2
+test: false
 milestone: core_claim
-notes: "Dry run of the new open-LLM hidden test: build held-out prompts, smoke-test all 23 open LLMs on 4 prompts per task, run the downstream pipeline (prepare, embeddings, methods, scorers, audit) on a fake table for 2 trials, then start caching real LLM correctness until the node limit."
+notes: "Full hardening job: 23 open LLMs on 9,214 held-out prompts (2 GPUs, cached per model) -> hidden correctness table; public labels + trials; reference (ZeroRouter, K-NN, UniRoute K-Means, LearnedMap) on 400 trials; train/test scoring; variants, shortcuts, tamper check, paired analysis; validate."
