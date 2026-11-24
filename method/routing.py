@@ -279,24 +279,46 @@ def uniroute_learnedmap(inp: TrialInputs, fits: dict[int, KMeansFit] | None = No
     return np.clip(gamma, 0.0, 1.0), {"k": int(k), "val_area": {int(c): a for c, a in areas.items()}}
 
 
+def uniroute_learnedmap_from_fits(inp: TrialInputs, fits: dict[int, KMeansFit], lm_area: dict[int, float],
+                                  lm_eval: dict[int, np.ndarray]):
+    """LearnedMap with pre-trained cluster maps: lm_eval[K] = Phi(x; theta_K) on the eval prompts.
+
+    Same selection as ``uniroute_learnedmap``: K with the largest tuning area over training models;
+    test-model Psi from the validation set (eq. 13); gamma = Phi(x)^T Psi(h).
+    """
+    k = max(lm_area, key=lambda c: (lm_area[c], -c))
+    psi_te = cluster_error_table(fits[k].val_assign, inp.val_correct, k)
+    return np.clip(lm_eval[k] @ psi_te, 0.0, 1.0), {"k": int(k), "val_area": {int(c): a for c, a in lm_area.items()}}
+
+
 # ------------------------------------------------------------ trial driver
 
 REFERENCE_METHODS = ("zero_router", "knn", "uniroute_kmeans", "uniroute_learnedmap")
 
 
-def run_reference(inp: TrialInputs, methods=REFERENCE_METHODS) -> tuple[dict, dict, dict]:
-    """Return ({method: gamma}, {method: meta}, state) for one trial."""
+def run_reference(inp: TrialInputs, methods=REFERENCE_METHODS, fits=None, lm=None, knn_k=None) -> tuple[dict, dict, dict]:
+    """Return ({method: gamma}, {method: meta}, state) for one trial.
+
+    ``fits`` / ``lm`` / ``knn_k`` may carry pool-independent pieces fitted once
+    (K-Means fits per K, LearnedMap tuning areas and eval-prompt cluster maps,
+    the selected K-NN k); otherwise everything is fitted here.
+    """
     gammas, meta, state = {}, {}, {}
     if "zero_router" in methods:
         gammas["zero_router"] = zero_router(inp)
         meta["zero_router"] = {}
     if "knn" in methods:
-        gammas["knn"], meta["knn"] = knn_router(inp)
+        gammas["knn"], meta["knn"] = knn_router(inp, knn_k)
     if {"uniroute_kmeans", "uniroute_learnedmap"} & set(methods):
-        fits = kmeans_fits(inp)
+        fits = fits if fits is not None else kmeans_fits(inp)
         state["kmeans_fits"] = fits
         if "uniroute_kmeans" in methods:
             gammas["uniroute_kmeans"], meta["uniroute_kmeans"] = uniroute_kmeans(inp, fits)
         if "uniroute_learnedmap" in methods:
-            gammas["uniroute_learnedmap"], meta["uniroute_learnedmap"] = uniroute_learnedmap(inp, fits)
+            if lm is not None:
+                gammas["uniroute_learnedmap"], meta["uniroute_learnedmap"] = uniroute_learnedmap_from_fits(
+                    inp, fits, lm["area"], lm["eval"]
+                )
+            else:
+                gammas["uniroute_learnedmap"], meta["uniroute_learnedmap"] = uniroute_learnedmap(inp, fits)
     return gammas, meta, state

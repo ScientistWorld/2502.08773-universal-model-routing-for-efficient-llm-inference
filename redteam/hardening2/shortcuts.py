@@ -19,7 +19,7 @@ Forbidden-access ceilings (read the evaluator's hidden table; no method-visible
 file allows this any more):
   sc_hidden_oracle            1 - true correctness of the pool on the test prompts
   sc_hidden_clairvoyant_kmeans UniRoute K-Means whose per-cluster errors come from the
-                              hidden models' test-prompt labels instead of the 400
+                              hidden models' test-prompt labels instead of the 1,000
                               validation prompts (the old "test-pool labels on
                               training prompts" shortcut, now only reachable by
                               reading eval/test)
@@ -137,8 +137,9 @@ def main() -> None:
         oracle_tr[key] = (1.0 - corr_tr).astype(np.float32)
         meta = json.loads((ref_cache / f"{key}.json").read_text())
         k = int(meta["uniroute_kmeans"]["k"])
-        with np.load(ref_cache / f"{key}.state.npz") as arc:
-            ev = arc[f"eval_assign_K{k}"].astype(np.int64)
+        fit_dir = Path(json.loads((ref_cache / "config.json").read_text())["fit_dir"])
+        with np.load(fit_dir / f"s{int(meta['seed_index'])}_K{k:02d}.npz") as arc:
+            ev = arc["eval_assign"].astype(np.int64)
         a_dev, a_test = ev[:n_dev], ev[n_dev:]
         clair_te[key] = _cluster_table(a_test, corr_te, k)[a_test].astype(np.float32)
         clair_tr[key] = _cluster_table(a_dev, corr_tr, k)[a_dev].astype(np.float32)

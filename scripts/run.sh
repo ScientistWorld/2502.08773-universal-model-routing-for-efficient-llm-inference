@@ -1,6 +1,6 @@
 #!/bin/bash
 # Hardening round 2 job: build the open-LLM hidden test (held-out prompts,
-# correctness tables of 23 open LLMs), rerun the reference end to end, then the
+# correctness tables of 40 open LLMs), rerun the reference end to end, then the
 # paired variant / shortcut audit through the hidden scorer.
 # Every stage is idempotent (per-model and per-trial caches), so a resubmission resumes.
 set -euo pipefail
@@ -55,9 +55,9 @@ log "hardening: variants, shortcuts, tamper checks"
 H=outputs/hardening2
 python -m redteam.hardening2.variants --out $H/predictions --cache outputs/cache/hardening2 --reference-cache outputs/cache/reference
 python -m redteam.hardening2.shortcuts --reference outputs/predictions/uniroute_kmeans --reference-cache outputs/cache/reference --out $H/predictions
-python -m eval.train.score --predictions-dir $H/predictions --output $H/scores_train.json --details $H/details_train.json &
+python -m eval.train.score --predictions-dir $H/predictions --output $H/scores_train.json --details $H/details_train.json --workers 4 &
 P_TRAIN=$!
-python -m eval.test.score --predictions-dir $H/predictions --output $H/scores_test.json --details $H/details_test.json --train-scores /nonexistent &
+python -m eval.test.score --predictions-dir $H/predictions --output $H/scores_test.json --details $H/details_test.json --train-scores /nonexistent --workers 4 &
 P_TEST=$!
 wait $P_TRAIN
 wait $P_TEST

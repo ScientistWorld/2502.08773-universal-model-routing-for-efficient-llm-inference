@@ -1,16 +1,16 @@
 """Evaluator-owned definition of the dynamic-pool routing benchmark.
 
 Routers are trained on RouterBench (11 API LLMs, every label public) and must
-route among *unseen* open LLMs.  The hidden test pool is twelve open LLMs
+route among *unseen* open LLMs.  The hidden test pool is 21 open LLMs
 whose answers exist only here: ``eval/test/llm_correctness.json`` holds every
 pool LLM's 0/1 correctness on every held-out prompt (built once by
 ``eval/test/llm_eval.py``), and ``eval/test/hidden_models.json`` maps the
 anonymous ids methods see to the models.  Methods only ever see a hidden
-model's correctness on the 400 validation prompts.
+model's correctness on the 1,000 validation prompts.
 
 This module fixes everything on the other side of the comparison: the
 correctness table (sha256-pinned), the model costs (parameter count), the
-trials (pools and RouterBench tuning rows), the routing rule, the cost sweep,
+trials (pools), the RouterBench tuning rows, the routing rule, the cost sweep,
 the cost anchors, the quality target and the metrics.
 """
 
@@ -40,11 +40,13 @@ WORST = {
     "qnc": 1.0,
 }
 
-# Protocol constants.  Paper: 400 trials, a random pool of unseen test LLMs per
-# trial, 1% of RouterBench as the validation (tuning) split of training LLMs.
+# Protocol constants.  Paper: 400 trials, each routing among a random pool of
+# unseen test LLMs; 1% of RouterBench is the validation (tuning) split of the
+# training LLMs.  The held-out prompt splits are fixed (data/heldout.py), the
+# RouterBench tuning rows are one fixed 1% draw, and trials resample the pools.
 TRIAL_SEED = 1729
 N_TRIALS = 400
-POOL_SIZE = 6
+POOL_SIZE = 10
 N_ROUTERBENCH = 36497
 RB_TUNE_FRACTION = 0.01
 N_LAMBDA = 400
@@ -98,27 +100,27 @@ def hidden_models(path: Path = HIDDEN_MODELS_PATH) -> list[dict]:
     return sorted(models, key=lambda m: m["anon"])
 
 
-def make_trials(n_dev_models: int, n_hidden_models: int, n_trials: int = N_TRIALS,
-                n_routerbench: int = N_ROUTERBENCH) -> list[dict]:
-    """Trial t: a random development pool, a random hidden test pool and RouterBench tuning rows.
-
-    Pools are column indices (sorted) into the development / hidden model lists;
-    ``rb_tune`` are RouterBench rows held out from router training in that trial
-    (the paper's 1% validation split for the training LLMs).
-    """
+def rb_tune_rows(n_routerbench: int = N_ROUTERBENCH) -> np.ndarray:
+    """RouterBench rows held out from router training (the training LLMs' validation split)."""
     n_tune = int(round(RB_TUNE_FRACTION * n_routerbench))
+    return np.sort(np.random.default_rng([TRIAL_SEED, 2]).choice(n_routerbench, n_tune, replace=False))
+
+
+def make_trials(n_dev_models: int, n_hidden_models: int, n_trials: int = N_TRIALS) -> list[dict]:
+    """Trial t: a random development pool (train slice) and a random hidden test pool.
+
+    Pools are column indices (sorted) into the development / hidden model lists.
+    Independent streams, so the hidden pools never depend on public files.
+    """
     trials = []
     for t in range(n_trials):
-        # independent streams, so the hidden pools never depend on public files
         dev = np.random.default_rng([TRIAL_SEED, t, 1])
-        rows = np.random.default_rng([TRIAL_SEED, t, 2])
         hidden = np.random.default_rng([TRIAL_SEED, t, 3])
         trials.append(
             {
                 "trial": t,
                 "dev_pool": np.sort(dev.choice(n_dev_models, POOL_SIZE, replace=False)),
                 "test_pool": np.sort(hidden.choice(n_hidden_models, POOL_SIZE, replace=False)),
-                "rb_tune": np.sort(rows.choice(n_routerbench, n_tune, replace=False)),
             }
         )
     return trials

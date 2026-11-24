@@ -12,7 +12,7 @@ Unseen open-LLM pools (held-out prompts from RouterBench's source benchmarks):
 * ``data/llm_pool/public_labels.json`` - prompt ids per split; the public
   development pool's correctness on ``val`` and ``dev`` prompts (and costs); the
   hidden test pool's correctness on ``val`` prompts only, under anonymous ids.
-* ``data/llm_pool/trials.json`` - per-trial pools and RouterBench tuning rows.
+* ``data/llm_pool/trials.json`` - per-trial pools and the RouterBench tuning rows.
 
 Frozen prompt embeddings:
 
@@ -66,7 +66,7 @@ class HeldOut:
 @dataclass(frozen=True)
 class Trial:
     trial: int
-    rb_train: np.ndarray  # RouterBench rows usable for router training
+    rb_train: np.ndarray  # RouterBench rows usable for router training (same in every trial)
     rb_tune: np.ndarray  # RouterBench rows held out for tuning (training models' validation split)
     dev_pool: list[str]  # train slice: development-pool slugs (column order)
     test_pool: list[str]  # test slice: hidden anonymous ids (column order)
@@ -124,13 +124,11 @@ def load_heldout(path: Path = HELDOUT_PATH, labels_path: Path = LABELS_PATH) -> 
 def load_trials(path: Path = TRIALS_PATH) -> list[Trial]:
     spec = json.loads(path.read_text(encoding="utf-8"))
     n = int(spec["n_routerbench"])
-    trials = []
-    for tr in spec["trials"]:
-        tune = np.asarray(tr["rb_tune"], dtype=np.int64)
-        mask = np.ones(n, dtype=bool)
-        mask[tune] = False
-        trials.append(Trial(int(tr["trial"]), np.flatnonzero(mask), tune, list(tr["dev_pool"]), list(tr["test_pool"])))
-    return trials
+    tune = np.asarray(spec["rb_tune"], dtype=np.int64)
+    mask = np.ones(n, dtype=bool)
+    mask[tune] = False
+    train = np.flatnonzero(mask)
+    return [Trial(int(tr["trial"]), train, tune, list(tr["dev_pool"]), list(tr["test_pool"])) for tr in spec["trials"]]
 
 
 def load_embeddings(n_routerbench: int, path: Path = EMBEDDINGS_PATH):

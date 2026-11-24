@@ -20,7 +20,7 @@ are dropped.
 
 The prompts are split once, stratified by task, into three fixed parts:
 
-* ``val``  (400 prompts): every candidate LLM's correctness on these is given
+* ``val``  (1,000 prompts): every candidate LLM's correctness on these is given
   to routers (the small validation set that characterises a new LLM);
 * ``dev``  (28%): public development prompts, scored by ``eval/train`` with the
   public development pool of LLMs;
@@ -49,7 +49,7 @@ OUT_PATH = Path("data/downloads/heldout_prompts.json")
 SEED = 20251120
 N_HELLASWAG = 3000
 N_WINOGRANDE = 2000
-N_VAL = 400
+N_VAL = 1000
 DEV_FRACTION = 0.28
 TASKS = ("mmlu", "arc_challenge", "gsm8k", "hellaswag", "winogrande")
 SPLITS = ("val", "dev", "test")

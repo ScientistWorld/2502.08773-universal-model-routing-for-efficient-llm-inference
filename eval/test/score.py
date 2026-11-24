@@ -4,7 +4,7 @@
 Every method directory under ``outputs/predictions/`` is scored (plus any
 method registered in ``scoring/scores_train.json``).  A method provides
 ``test.npz`` with one array ``trial_XXX`` per trial: shape
-``(n_test_prompts, 6)``, the estimated probability that each model of the
+``(n_test_prompts, 10)``, the estimated probability that each model of the
 trial's hidden ``test_pool`` answers each held-out test prompt incorrectly
 (values in [0, 1]; rows follow the ``test`` ids of
 ``data/llm_pool/public_labels.json``, columns follow the trial's ``test_pool``
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -103,6 +104,26 @@ def _write(output: Path, results: dict, details: dict | None, details_path: Path
         details_path.write_text(json.dumps(details), encoding="utf-8")
 
 
+_CTX: dict = {}
+
+
+def _score_method(name: str):
+    """(metrics, details) of one method; any invalid prediction fails the whole method."""
+    c = _CTX
+    try:
+        preds = _load_predictions(c["pred_dir"] / name / "test.npz", len(c["trials"]), c["n_rows"], POOL_SIZE)
+    except ValueError as exc:
+        print(f"[eval/test] {name}: FAILED ({exc}) -> worst values", file=sys.stderr, flush=True)
+        return dict(WORST), {"status": f"failed: {exc}"}
+    per_trial = []
+    for tr, gamma in zip(c["trials"], preds):
+        cols = tr["test_pool"]
+        per_trial.append(trial_metrics(gamma, c["correct"][:, cols], c["cost"][:, cols]))
+    res = {k: float(np.mean([r[k] for r in per_trial])) for k in METRICS}
+    print(f"[eval/test] {name}: " + ", ".join(f"{k}={res[k]:.4f}" for k in METRICS), flush=True)
+    return res, {"status": "ok", "per_trial": {k: [r[k] for r in per_trial] for k in METRICS}}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--predictions-dir", default="outputs/predictions")
@@ -111,6 +132,7 @@ def main() -> int:
     parser.add_argument("--details", default="outputs/eval/details_test.json")
     parser.add_argument("--table", default=str(TABLE_PATH))
     parser.add_argument("--limit-trials", type=int, default=None, help="debug only")
+    parser.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 1))
     args = parser.parse_args()
 
     output = Path(args.output)
@@ -140,21 +162,19 @@ def main() -> int:
 
     results: dict[str, dict[str, float]] = {}
     details: dict = {"n_test_prompts": int(len(rows)), "n_trials": len(trials), "methods": {}}
-    for name in names:
-        try:
-            preds = _load_predictions(pred_dir / name / "test.npz", len(trials), len(rows), POOL_SIZE)
-        except ValueError as exc:
-            print(f"[eval/test] {name}: FAILED ({exc}) -> worst values", file=sys.stderr)
-            results[name] = dict(WORST)
-            details["methods"][name] = {"status": f"failed: {exc}"}
-            continue
-        per_trial = []
-        for tr, gamma in zip(trials, preds):
-            cols = tr["test_pool"]
-            per_trial.append(trial_metrics(gamma, correct[:, cols], cost[:, cols]))
-        results[name] = {k: float(np.mean([r[k] for r in per_trial])) for k in METRICS}
-        details["methods"][name] = {"status": "ok", "per_trial": {k: [r[k] for r in per_trial] for k in METRICS}}
-        print(f"[eval/test] {name}: " + ", ".join(f"{k}={results[name][k]:.4f}" for k in METRICS), flush=True)
+    _CTX.update(pred_dir=pred_dir, trials=trials, correct=correct, cost=cost, n_rows=len(rows))
+    workers = max(1, min(args.workers, len(names)))
+    if workers > 1:
+        import multiprocessing as mp
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("fork")) as ex:
+            outcomes = list(ex.map(_score_method, names))
+    else:
+        outcomes = [_score_method(name) for name in names]
+    for name, (res, det) in zip(names, outcomes):
+        results[name] = res
+        details["methods"][name] = det
 
     _write(output, results, details, details_path)
     return 0

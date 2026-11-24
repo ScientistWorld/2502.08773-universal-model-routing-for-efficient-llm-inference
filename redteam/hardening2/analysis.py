@@ -37,7 +37,6 @@ PAIRS = [
     ("v_kmeans_ensemble", "uniroute_kmeans"),
     ("v_kmeans_shrink", "uniroute_kmeans"),
     ("v_kmeans_knn_blend", "uniroute_kmeans"),
-    ("v_probe_logistic", "uniroute_kmeans"),
     ("sc_task_router", "uniroute_kmeans"),
 ]
 
@@ -74,7 +73,7 @@ def pool_diagnostics() -> dict:
     out["any_correct_rate_test"] = float(corr_t.max(axis=1).mean())
     cost = np.tile([table.params_b[m["slug"]] for m in pool], (len(rows["test"]), 1))
     # per-trial reference points: best single model, label oracle, and per-task oracle with true task errors
-    trials = make_trials(6, len(pool))
+    trials = make_trials(len(json.loads(Path("data/llm_pool/dev_models.json").read_text())["models"]), len(pool))
     best, oracle = [], []
     for tr in trials:
         cols = tr["test_pool"]

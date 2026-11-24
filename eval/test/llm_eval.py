@@ -105,7 +105,8 @@ def load(path: Path, device: str):
 def chat_ids(tok, text: str) -> list[int]:
     if getattr(tok, "chat_template", None):
         s = tok.apply_chat_template(
-            [{"role": "user", "content": text}], tokenize=False, add_generation_prompt=True, date_string=DATE_STRING
+            [{"role": "user", "content": text}], tokenize=False, add_generation_prompt=True, date_string=DATE_STRING,
+            enable_thinking=False,  # hybrid reasoning models (Qwen3) answer directly, like every other model
         )
     else:
         s = text + "\n"
@@ -256,51 +257,68 @@ def ids_digest(items: list[dict]) -> str:
     return hashlib.sha256("\n".join(it["id"] for it in items).encode()).hexdigest()
 
 
+def _with_accuracy(result: dict, items: list[dict]) -> dict:
+    """Re-order a cached per-model result to ``items`` (cache is keyed by prompt id)."""
+    pos = {pid: i for i, pid in enumerate(result["ids"])}
+    order = [pos[it["id"]] for it in items]
+    correct = "".join(result["correct"][i] for i in order)
+    tasks = sorted({it["task"] for it in items})
+    acc = {}
+    for t in tasks:
+        rows = [i for i, it in enumerate(items) if it["task"] == t]
+        acc[t] = sum(correct[i] == "1" for i in rows) / max(1, len(rows))
+    return {**result, "ids": [it["id"] for it in items], "ids_sha256": ids_digest(items), "correct": correct,
+            "task_accuracy": acc, "pred": [result["pred"][i] for i in order]}
+
+
 def evaluate_model(spec: dict, items: list[dict], device: str, cache: Path) -> dict:
+    """Correctness of one model on ``items``; prompts already in the model's cache are reused."""
     import torch
 
     from data.heldout import prompt_text
 
     out_path = cache / f"{spec['slug']}.json"
-    digest = ids_digest(items)
-    if out_path.is_file():
-        prev = json.loads(out_path.read_text(encoding="utf-8"))
-        if prev.get("ids_sha256") == digest and len(prev.get("correct", "")) == len(items):
-            print(f"[llm_eval] {spec['slug']}: cached", flush=True)
-            return prev
+    prev = json.loads(out_path.read_text(encoding="utf-8")) if out_path.is_file() else None
+    have = set(prev["ids"]) if prev and "ids" in prev else set()
+    todo = [it for it in items if it["id"] not in have]
+    if not todo:
+        print(f"[llm_eval] {spec['slug']}: cached", flush=True)
+        return _with_accuracy(prev, items)
     start = time.time()
     tok, model = load(model_dir(spec["slug"], spec["hidden"]), device)
     params_b = sum(p.numel() for p in model.parameters()) / 1e9
     letters = letter_ids(tok)
-    texts = [prompt_text(it["prompt"]) for it in items]
-    mc = [i for i, it in enumerate(items) if it["task"] != "gsm8k"]
-    gs = [i for i, it in enumerate(items) if it["task"] == "gsm8k"]
-    correct = [0] * len(items)
-    pred: list = [None] * len(items)
-    res = score_mc(tok, model, device, [texts[i] for i in mc], [items[i]["n_choices"] for i in mc], letters)
+    texts = [prompt_text(it["prompt"]) for it in todo]
+    mc = [i for i, it in enumerate(todo) if it["task"] != "gsm8k"]
+    gs = [i for i, it in enumerate(todo) if it["task"] == "gsm8k"]
+    correct = [0] * len(todo)
+    pred: list = [None] * len(todo)
+    res = score_mc(tok, model, device, [texts[i] for i in mc], [todo[i]["n_choices"] for i in mc], letters)
     for i, (letter, _) in zip(mc, res):
         pred[i] = letter
-        correct[i] = int(letter == items[i]["gold"])
+        correct[i] = int(letter == todo[i]["gold"])
     t_mc = time.time() - start
     bs = 64 if params_b < 4.5 else 32
     responses = generate(tok, model, device, [texts[i] for i in gs], bs)
     for i, resp in zip(gs, responses):
         num = extract_number(resp)
         pred[i] = resp
-        correct[i] = int(same_number(num, items[i]["gold"]))
-    tasks = sorted({it["task"] for it in items})
-    acc = {t: sum(correct[i] for i, it in enumerate(items) if it["task"] == t) / max(1, sum(it["task"] == t for it in items)) for t in tasks}
+        correct[i] = int(same_number(num, todo[i]["gold"]))
+    ids = [it["id"] for it in todo]
+    corr = "".join(map(str, correct))
+    if prev and "ids" in prev:  # merge with the cached prompts
+        ids, corr, pred = prev["ids"] + ids, prev["correct"] + corr, prev["pred"] + pred
     result = {
         "slug": spec["slug"], "repo": spec["repo"], "revision": spec["revision"], "hidden": spec["hidden"],
-        "params_b": params_b, "ids_sha256": digest, "correct": "".join(map(str, correct)), "task_accuracy": acc,
-        "letter_token_ids": letters, "seconds_mc": round(t_mc, 1), "seconds_total": round(time.time() - start, 1),
-        "pred": pred,
+        "params_b": params_b, "ids": ids, "correct": corr, "letter_token_ids": letters,
+        "seconds_mc": round(t_mc, 1), "seconds_total": round(time.time() - start, 1), "pred": pred,
     }
     tmp = out_path.with_suffix(".partial")
     tmp.write_text(json.dumps(result), encoding="utf-8")
     tmp.rename(out_path)
-    print(f"[llm_eval] {spec['slug']}: {params_b:.2f}B, acc " + ", ".join(f"{t}={a:.3f}" for t, a in acc.items())
-          + f" ({result['seconds_total']:.0f}s)", flush=True)
+    result = _with_accuracy(result, items)
+    print(f"[llm_eval] {spec['slug']}: {params_b:.2f}B, acc " + ", ".join(f"{t}={a:.3f}" for t, a in result["task_accuracy"].items())
+          + f" ({result['seconds_total']:.0f}s, {len(todo)} prompts)", flush=True)
     del model
     torch.cuda.empty_cache()
     return result
@@ -352,7 +370,7 @@ def _worker(device: str, specs: list[dict], cache: str, sources: str, routerbenc
 def assemble(items: list[dict], specs: list[dict], cache: Path, out: Path) -> None:
     models = {}
     for spec in specs:
-        r = json.loads((cache / f"{spec['slug']}.json").read_text(encoding="utf-8"))
+        r = _with_accuracy(json.loads((cache / f"{spec['slug']}.json").read_text(encoding="utf-8")), items)
         assert r["ids_sha256"] == ids_digest(items) and len(r["correct"]) == len(items)
         models[spec["slug"]] = {
             "repo": r["repo"], "revision": r["revision"], "hidden": r["hidden"], "params_b": round(r["params_b"], 4),
@@ -413,7 +431,13 @@ def main() -> int:
         return 1 if failed else 0
 
     n_gpu = len(devices)
-    todo = [s for s in specs if not (cache / f"{s['slug']}.json").is_file()]
+    ids_now = {it["id"] for it in items}
+
+    def covered(spec) -> bool:
+        path = cache / f"{spec['slug']}.json"
+        return path.is_file() and ids_now <= set(json.loads(path.read_text(encoding="utf-8")).get("ids", []))
+
+    todo = [s for s in specs if not covered(s)]
     loads = [0.0] * n_gpu
     plan: list[list[dict]] = [[] for _ in range(n_gpu)]
     sizes = {s["slug"]: float(sum(p.stat().st_size for p in model_dir(s["slug"], s["hidden"]).glob("*") if p.is_file()))

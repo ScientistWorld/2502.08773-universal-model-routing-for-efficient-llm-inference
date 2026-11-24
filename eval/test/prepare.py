@@ -30,6 +30,7 @@ from eval.test.common import (
     hidden_models,
     load_table,
     make_trials,
+    rb_tune_rows,
 )
 
 DEV_MODELS = Path("data/llm_pool/dev_models.json")
@@ -80,13 +81,14 @@ def main() -> None:
     trials = make_trials(len(dev_specs), len(hid_specs), N_TRIALS)
     spec = {
         "description": (
-            "Trial t routes among the 6 models of test_pool (hidden slice) and of dev_pool (train slice). "
+            f"Trial t routes among the {POOL_SIZE} models of test_pool (hidden slice) and of dev_pool (train slice). "
             "Router training may use RouterBench (all 11 models) on every row except rb_tune; rb_tune rows are "
             "the training models' validation split (e.g. for hyper-parameter selection). Pool models are known "
             "only through their correctness on the val prompts (public_labels.json)."
         ),
         "n_routerbench": N_ROUTERBENCH,
         "rb_tune_fraction": RB_TUNE_FRACTION,
+        "rb_tune": rb_tune_rows().tolist(),
         "pool_size": POOL_SIZE,
         "dev_models": [m["slug"] for m in dev_specs],
         "hidden_models": [m["anon"] for m in hid_specs],
@@ -95,7 +97,6 @@ def main() -> None:
                 "trial": tr["trial"],
                 "dev_pool": [dev_specs[i]["slug"] for i in tr["dev_pool"]],
                 "test_pool": [hid_specs[i]["anon"] for i in tr["test_pool"]],
-                "rb_tune": tr["rb_tune"].tolist(),
             }
             for tr in trials
         ],

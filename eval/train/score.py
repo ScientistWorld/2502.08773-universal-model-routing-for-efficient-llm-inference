@@ -5,7 +5,7 @@ Reads ``data/llm_pool/public_labels.json`` (the development pool's 0/1
 correctness on the public ``dev`` prompts and each model's cost) and
 ``data/llm_pool/trials.json``.  Each method directory under
 ``outputs/predictions/`` provides ``train.npz`` with one array ``trial_XXX``
-per trial: shape ``(n_dev_prompts, 6)``, the estimated probability that each
+per trial: shape ``(n_dev_prompts, 10)``, the estimated probability that each
 model of the trial's ``dev_pool`` answers each dev prompt incorrectly (values
 in [0, 1]; rows follow the ``dev`` ids of ``public_labels.json``, columns
 follow the trial's ``dev_pool`` order).
@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -120,6 +121,27 @@ def _read_unchecked(path: Path, shapes: list[tuple[int, int]]) -> list[np.ndarra
     return arrays
 
 
+_CTX: dict = {}
+
+
+def _score_one(name: str):
+    c = _CTX
+    shapes = [(c["n_dev"], len(tr["dev_pool"])) for tr in c["trials"]]
+    try:
+        preds = _read_predictions(c["pred_dir"] / name / "train.npz", shapes)
+    except ValueError as exc:
+        print(f"[eval/train] {name}: FAILED ({exc}) -> worst values", file=sys.stderr, flush=True)
+        return dict(WORST), {"status": f"failed: {exc}"}
+    per_trial = []
+    for tr, gamma in zip(c["trials"], preds):
+        corr = np.stack([c["correct"][s] for s in tr["dev_pool"]], axis=1)
+        cost = np.tile(np.asarray([float(c["models"][s]["cost"]) for s in tr["dev_pool"]]), (c["n_dev"], 1))
+        per_trial.append(_summarise(gamma, corr, cost))
+    res = {k: float(np.mean([r[k] for r in per_trial])) for k in METRICS}
+    print(f"[eval/train] {name}: " + ", ".join(f"{k}={res[k]:.4f}" for k in METRICS), flush=True)
+    return res, {"status": "ok", "per_trial": {k: [r[k] for r in per_trial] for k in METRICS}}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--predictions-dir", default="outputs/predictions")
@@ -128,6 +150,7 @@ def main() -> int:
     parser.add_argument("--output", default="scoring/scores_train.json")
     parser.add_argument("--details", default="outputs/eval/details_train.json")
     parser.add_argument("--limit-trials", type=int, default=None, help="debug only")
+    parser.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 1))
     args = parser.parse_args()
 
     output = Path(args.output)
@@ -147,23 +170,19 @@ def main() -> int:
     ) if pred_dir.is_dir() else []
 
     results, details = {}, {"n_dev_prompts": n_dev, "n_trials": len(trials), "methods": {}}
-    for name in methods:
-        shapes = [(n_dev, len(tr["dev_pool"])) for tr in trials]
-        try:
-            preds = _read_predictions(pred_dir / name / "train.npz", shapes)
-        except ValueError as exc:
-            print(f"[eval/train] {name}: FAILED ({exc}) -> worst values", file=sys.stderr)
-            results[name] = dict(WORST)
-            details["methods"][name] = {"status": f"failed: {exc}"}
-            continue
-        per_trial = []
-        for tr, gamma in zip(trials, preds):
-            corr = np.stack([correct[s] for s in tr["dev_pool"]], axis=1)
-            cost = np.tile(np.asarray([float(models[s]["cost"]) for s in tr["dev_pool"]]), (n_dev, 1))
-            per_trial.append(_summarise(gamma, corr, cost))
-        results[name] = {k: float(np.mean([r[k] for r in per_trial])) for k in METRICS}
-        details["methods"][name] = {"status": "ok", "per_trial": {k: [r[k] for r in per_trial] for k in METRICS}}
-        print(f"[eval/train] {name}: " + ", ".join(f"{k}={results[name][k]:.4f}" for k in METRICS), flush=True)
+    _CTX.update(pred_dir=pred_dir, trials=trials, correct=correct, models=models, n_dev=n_dev)
+    workers = max(1, min(args.workers, len(methods)))
+    if workers > 1:
+        import multiprocessing as mp
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("fork")) as ex:
+            outcomes = list(ex.map(_score_one, methods))
+    else:
+        outcomes = [_score_one(name) for name in methods]
+    for name, (res, det) in zip(methods, outcomes):
+        results[name] = res
+        details["methods"][name] = det
 
     scores = {"slice": SLICE, "experiments": {EXPERIMENT: {"results": results}}}
     output.parent.mkdir(parents=True, exist_ok=True)
