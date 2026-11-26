@@ -2,7 +2,7 @@
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
 action: submit
-gpus: 2
+gpus: 1
 test: false
 milestone: core_claim
-notes: "Round 2b: 17 new open LLMs (23 cached) on the held-out prompts -> 40-model table; re-split with 1,000 validation prompts; pools of 10 (21 hidden / 19 dev); shared K-Means/LearnedMap fits (K 3..20, 4 seeds); reference on 400 trials; variants, task-rule check, shortcuts, tamper, analysis; validate."
+notes: "Round 2c exploration (no LLM inference): 5 held-out configurations (task mix x validation size) through embed + reference + variants + per-task rule + clairvoyant ceilings + scoring; ends on the current configuration."

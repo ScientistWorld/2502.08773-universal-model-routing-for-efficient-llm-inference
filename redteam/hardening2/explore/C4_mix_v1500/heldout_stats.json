@@ -1,0 +1,42 @@
+{
+ "mmlu": {
+  "source": 1816,
+  "after_dedup": 1779,
+  "used": 1779,
+  "val": 410,
+  "dev": 498,
+  "test": 871
+ },
+ "arc_challenge": {
+  "source": 1117,
+  "after_dedup": 1116,
+  "used": 1116,
+  "val": 257,
+  "dev": 312,
+  "test": 547
+ },
+ "gsm8k": {
+  "source": 1319,
+  "after_dedup": 1319,
+  "used": 1319,
+  "val": 304,
+  "dev": 369,
+  "test": 646
+ },
+ "hellaswag": {
+  "source": 14740,
+  "after_dedup": 14740,
+  "used": 1500,
+  "val": 345,
+  "dev": 420,
+  "test": 735
+ },
+ "winogrande": {
+  "source": 40398,
+  "after_dedup": 40394,
+  "used": 800,
+  "val": 184,
+  "dev": 224,
+  "test": 392
+ }
+}
