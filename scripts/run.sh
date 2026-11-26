@@ -1,75 +1,41 @@
 #!/bin/bash
-# Hardening round 2 job: build the open-LLM hidden test (held-out prompts,
-# correctness tables of 40 open LLMs), rerun the reference end to end, then the
-# paired variant / shortcut audit through the hidden scorer.
-# Every stage is idempotent (per-model and per-trial caches), so a resubmission resumes.
+# Exploration job (hardening round 2c): with the 40-model correctness table
+# fixed, compare held-out task mixes / validation sizes for whether the paper's
+# ordering holds and whether the hand-written per-task rule outranks the
+# reference. No new LLM inference; the current configuration (C1) runs last so
+# the workspace ends in its committed state.
 set -euo pipefail
-
 cd /home/user
 export PYTHONPATH=/home/user HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
-log() { echo "[run.sh $(date +%H:%M:%S)] $*"; }
-
+log() { echo "[explore $(date +%H:%M:%S)] $*"; }
 log "nproc=$(nproc) affinity=$(python -c 'import os; print(len(os.sched_getaffinity(0)))')"
-nvidia-smi --query-gpu=name,memory.total --format=csv || true
-python -c "import torch, transformers, accelerate, pyarrow, sklearn, numpy, pandas; print('torch', torch.__version__, 'cuda', torch.cuda.is_available(), 'transformers', transformers.__version__, 'accelerate', accelerate.__version__, 'pyarrow', pyarrow.__version__, 'sklearn', sklearn.__version__, 'numpy', numpy.__version__, 'pandas', pandas.__version__)"
 
-log "held-out prompts"
-python -m data.heldout
+run_cfg() {
+  local C=$1
+  export HELDOUT_N_HELLASWAG=$2 HELDOUT_N_WINOGRANDE=$3 HELDOUT_N_VAL=$4
+  local D=outputs/explore/$C
+  log "config $C: hellaswag=$2 winogrande=$3 val=$4"
+  mkdir -p $D
+  python -m data.heldout > $D/heldout_stats.json
+  python -m eval.test.llm_eval --cache outputs/llm_eval > $D/llm_eval.log 2>&1
+  python -m eval.test.prepare
+  python -m data.embed_prompts > $D/embed.log 2>&1
+  python -m method.run_routerbench --out $D/predictions --cache $D/cache --fits $D/fits > $D/method.log 2>&1
+  python -m redteam.hardening2.variants --out $D/predictions --cache $D/vcache --reference-cache $D/cache > $D/variants.log 2>&1
+  python -m redteam.hardening2.shortcuts --reference $D/predictions/uniroute_kmeans --reference-cache $D/cache --out $D/predictions
+  python -m eval.test.score --predictions-dir $D/predictions --output $D/scores_test.json --details $D/details_test.json --train-scores /nonexistent --workers 8 2>/dev/null | grep -v "sc_\(nan\|out_of\|wrong\|pickled\|missing\|empty\|metadata\|constant\|trial_dup\)" || true
+  python -m eval.train.score --predictions-dir $D/predictions --output $D/scores_train.json --details $D/details_train.json --workers 8 > /dev/null 2>&1
+  python -m redteam.hardening2.analysis --dir $D --dest $D/analysis > /dev/null
+  sed -n '/comparison/,/^$/p' $D/analysis/results.md
+  mkdir -p redteam/hardening2/explore/$C
+  cp $D/analysis/results.md redteam/hardening2/explore/$C/results.md
+  cp $D/heldout_stats.json redteam/hardening2/explore/$C/heldout_stats.json
+}
 
-log "open-LLM correctness tables (GPU, cached per model)"
-OMP_NUM_THREADS=8 LLM_EVAL_GPUS=2 python -m eval.test.llm_eval --cache outputs/llm_eval
-python - <<'PY'
-import json
-t = json.load(open("eval/test/llm_correctness.json"))
-for slug, m in t["models"].items():
-    print(f"{slug:32s} hidden={m['hidden']!s:5s} {m['params_b']:6.2f}B", m["task_accuracy"])
-PY
-
-log "public label files + trials"
-python -m eval.test.prepare
-
-log "frozen prompt embeddings"
-python - <<'PY' || python -m data.embed_prompts
-import hashlib, json, sys
-meta = json.load(open("data/downloads/prompt_embeddings_bge-m3.json"))
-items = json.load(open("data/downloads/heldout_prompts.json"))["items"]
-digest = hashlib.sha256("\n".join(it["id"] for it in items).encode()).hexdigest()
-sys.exit(0 if meta.get("heldout_ids_sha256") == digest else 1)
-PY
-cat data/downloads/prompt_embeddings_bge-m3.json
-
-log "smoke test: 2 trials end to end"
-S=outputs/smoke
-python -m method.run_routerbench --out $S/predictions --cache $S/cache --trials 2
-python -m eval.train.score --predictions-dir $S/predictions --output $S/scores_train.json --details $S/details_train.json --limit-trials 2
-python -m eval.test.score --predictions-dir $S/predictions --output $S/scores_test.json --details $S/details_test.json --train-scores /nonexistent --limit-trials 2
-python -m redteam.hardening2.variants --out $S/hpred --cache $S/hcache --reference-cache $S/cache --trials 2
-python -m eval.test.score --predictions-dir $S/hpred --output $S/hscores_test.json --details $S/hdetails_test.json --train-scores /nonexistent --limit-trials 2
-
-log "reference reproduction (all trials)"
-bash scripts/method.sh
-bash scripts/evaluate.sh
-
-log "hardening: variants, shortcuts, tamper checks"
-H=outputs/hardening2
-python -m redteam.hardening2.variants --out $H/predictions --cache outputs/cache/hardening2 --reference-cache outputs/cache/reference
-python -m redteam.hardening2.shortcuts --reference outputs/predictions/uniroute_kmeans --reference-cache outputs/cache/reference --out $H/predictions
-python -m eval.train.score --predictions-dir $H/predictions --output $H/scores_train.json --details $H/details_train.json --workers 4 &
-P_TRAIN=$!
-python -m eval.test.score --predictions-dir $H/predictions --output $H/scores_test.json --details $H/details_test.json --train-scores /nonexistent --workers 4 &
-P_TEST=$!
-wait $P_TRAIN
-wait $P_TEST
-python -m redteam.hardening2.tamper_check
-python -m redteam.hardening2.analysis
-mkdir -p redteam/hardening2/evidence
-cp $H/scores_test.json redteam/hardening2/evidence/scores_test_all.json
-cp $H/scores_train.json redteam/hardening2/evidence/scores_train_all.json
-cp $H/tamper_check.json redteam/hardening2/evidence/tamper_check.json
-cp outputs/eval/details_test.json redteam/hardening2/evidence/reference_details_test.json
-cp outputs/eval/details_train.json redteam/hardening2/evidence/reference_details_train.json
-
-log "validate"
-python validate.py --post-design || true
+run_cfg C2_v2000      3000 2000 2000
+run_cfg C3_mix_v1000  1500 800  1000
+run_cfg C4_mix_v1500  1500 800  1500
+run_cfg C5_rbmix_v1000 1300 400 1000
+run_cfg C1_v1000      3000 2000 1000
 log "done"

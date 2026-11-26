@@ -38,6 +38,7 @@ import ast
 import csv
 import io
 import json
+import os
 import random
 import re
 import tarfile
@@ -47,9 +48,12 @@ from pathlib import Path
 SOURCES = Path("data/downloads/sources")
 OUT_PATH = Path("data/downloads/heldout_prompts.json")
 SEED = 20251120
-N_HELLASWAG = 3000
-N_WINOGRANDE = 2000
-N_VAL = 1000
+# HellaSwag / Winogrande: a fixed random candidate draw, then the first N of a
+# seeded permutation of it (so smaller mixes are nested in larger ones).
+HELLASWAG_DRAW, WINOGRANDE_DRAW = 3000, 2000
+N_HELLASWAG = int(os.environ.get("HELDOUT_N_HELLASWAG", 3000))
+N_WINOGRANDE = int(os.environ.get("HELDOUT_N_WINOGRANDE", 2000))
+N_VAL = int(os.environ.get("HELDOUT_N_VAL", 1000))
 DEV_FRACTION = 0.28
 TASKS = ("mmlu", "arc_challenge", "gsm8k", "hellaswag", "winogrande")
 SPLITS = ("val", "dev", "test")
@@ -251,8 +255,11 @@ def build_items(sources: Path = SOURCES, routerbench_pickle: Path | None = None)
         stats[task] = {"source": len(items), "after_dedup": len(kept)}
         pools[task] = kept
     rng = random.Random(SEED)
-    pools["hellaswag"] = sorted(rng.sample(pools["hellaswag"], N_HELLASWAG), key=lambda x: x["id"])
-    pools["winogrande"] = sorted(rng.sample(pools["winogrande"], N_WINOGRANDE), key=lambda x: x["id"])
+    draws = {"hellaswag": (HELLASWAG_DRAW, N_HELLASWAG), "winogrande": (WINOGRANDE_DRAW, N_WINOGRANDE)}
+    for task, (n_draw, n_use) in draws.items():
+        cand = sorted(rng.sample(pools[task], n_draw), key=lambda x: x["id"])
+        keep = random.Random(f"{SEED}|sub|{task}").sample(cand, min(n_use, n_draw))
+        pools[task] = sorted(keep, key=lambda x: x["id"])
 
     sizes = {t: len(pools[t]) for t in TASKS}
     total = sum(sizes.values())

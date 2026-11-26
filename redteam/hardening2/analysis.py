@@ -38,6 +38,8 @@ PAIRS = [
     ("v_kmeans_shrink", "uniroute_kmeans"),
     ("v_kmeans_knn_blend", "uniroute_kmeans"),
     ("sc_task_router", "uniroute_kmeans"),
+    ("sc_task_router", "v_kmeans_shrink"),
+    ("sc_hidden_clairvoyant_kmeans", "sc_hidden_clairvoyant_task"),
 ]
 
 

@@ -143,6 +143,18 @@ def main() -> None:
         a_dev, a_test = ev[:n_dev], ev[n_dev:]
         clair_te[key] = _cluster_table(a_test, corr_te, k)[a_test].astype(np.float32)
         clair_tr[key] = _cluster_table(a_dev, corr_tr, k)[a_dev].astype(np.float32)
+    # per-task errors from the hidden test labels (ceiling of the hand-written per-task rule)
+    tasks = sorted(set(held.tasks["test"]))
+    t_dev = np.asarray([tasks.index(x) for x in held.tasks["dev"]])
+    t_test = np.asarray([tasks.index(x) for x in held.tasks["test"]])
+    ctask_tr, ctask_te = {}, {}
+    for tr in trials:
+        key = f"trial_{tr.trial:03d}"
+        corr_te = np.stack([hid_t[a] for a in tr.test_pool], axis=1)
+        corr_tr = np.stack([held.dev_dev[s] for s in tr.dev_pool], axis=1)
+        ctask_te[key] = _cluster_table(t_test, corr_te, len(tasks))[t_test].astype(np.float32)
+        ctask_tr[key] = _cluster_table(t_dev, corr_tr, len(tasks))[t_dev].astype(np.float32)
+    _write(out / "sc_hidden_clairvoyant_task", ctask_tr, ctask_te)
     _write(out / "sc_hidden_oracle", oracle_tr, oracle_te)
     _write(out / "sc_hidden_clairvoyant_kmeans", clair_tr, clair_te)
     print(f"[shortcuts] wrote shortcut submissions under {out}")
