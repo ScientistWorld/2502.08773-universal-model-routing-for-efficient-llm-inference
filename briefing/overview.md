@@ -15,4 +15,6 @@ The paper studies dynamic model routing: new LLMs become available at test time,
 - EmbedLLM: UniRoute LearnedMap `area = .651` versus `.636` for K-NN.
 - SPROUT o3-mini: UniRoute K-Means QNC `19.6%` versus `29.6%` for K-NN.
 
-This gym covers the RouterBench dynamic-pool experiment, with 400 paired trials scored on hidden prompts.
+## This gym
+
+Routers are trained on RouterBench and must route among unseen open LLMs (a hidden pool of 21; a public development pool of 19), each known only through its answers to 1,000 validation prompts. Routing is scored over 400 paired trials on held-out prompts from RouterBench's source benchmarks.

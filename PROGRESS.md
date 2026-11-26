@@ -125,3 +125,16 @@ Hidden-test area (400 trials), with the paper's value in parentheses:
 | ZeroRouter | 0.6579 (paper .689) |
 
 K-Means beats K-NN by +0.0017 ± 0.0005 area. Details and shortcut audit: `HARDENING.md`.
+
+## Hardening round 2 (2026-11-26)
+
+The hidden test now routes among unseen open LLMs (21 hidden, answers only in `eval/test/`; 19 public development LLMs for the train slice) on held-out prompts from RouterBench's source benchmarks, with RouterBench as the training pool. Hidden-test reference (400 paired trials):
+
+| Method | area | QNC |
+|---|---|---|
+| UniRoute K-Means | 0.7151 | 0.800 |
+| UniRoute LearnedMap | 0.7121 | 0.801 |
+| K-NN | 0.7101 | 0.863 |
+| ZeroRouter | 0.6991 | 0.876 |
+
+K-Means beats K-NN by +0.0049 area (t = 27). Details, shortcut audit and the remaining per-task-rule shortcut: `HARDENING.md`.

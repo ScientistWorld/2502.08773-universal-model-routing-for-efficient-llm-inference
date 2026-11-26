@@ -1,7 +1,7 @@
 {
   "experiments": {
     "dynamic_pool_open_llms": {
-      "description": "Dynamic LLM-pool routing (paper Section 7, Figure 2): routers are trained on RouterBench (11 API LLMs) and route among unseen open LLMs. 400 paired trials, each with a random pool of 6 of 12 hidden open LLMs that are characterised only by their correctness on 400 fixed validation prompts; scored on 6,000+ held-out prompts from RouterBench's own source benchmarks whose answers by these LLMs exist only in eval/test/.",
+      "description": "Dynamic LLM-pool routing (paper Section 7, Figure 2): routers are trained on RouterBench (11 API LLMs) and route among unseen open LLMs. 400 paired trials, each with a random pool of 10 of 21 hidden open LLMs (cost = parameter count) characterised only by their correctness on 1,000 fixed validation prompts; scored on 5,635 held-out prompts from RouterBench's own source benchmarks whose answers by these LLMs exist only in eval/test/.",
       "weight": 1.0,
       "primary_metric": "area",
       "metrics": {
@@ -38,30 +38,94 @@
       },
       "results": {
         "zero_router": {
-          "type": "baseline"
+          "type": "baseline",
+          "area25": 0.1336,
+          "area50": 0.3147,
+          "area": 0.6991,
+          "quality_at_25": 0.6768,
+          "quality_at_75": 0.769,
+          "qnc": 0.8757
         },
         "knn": {
-          "type": "baseline"
+          "type": "baseline",
+          "area25": 0.1397,
+          "area50": 0.3228,
+          "area": 0.7101,
+          "quality_at_25": 0.6857,
+          "quality_at_75": 0.7772,
+          "qnc": 0.8634
         },
         "uniroute_kmeans": {
-          "type": "proposed"
+          "type": "proposed",
+          "area25": 0.1414,
+          "area50": 0.3257,
+          "area": 0.7151,
+          "quality_at_25": 0.6917,
+          "quality_at_75": 0.7808,
+          "qnc": 0.7996
         },
         "uniroute_learnedmap": {
-          "type": "proposed"
+          "type": "proposed",
+          "area25": 0.1408,
+          "area50": 0.3242,
+          "area": 0.7121,
+          "quality_at_25": 0.6891,
+          "quality_at_75": 0.7778,
+          "qnc": 0.8007
         }
       },
       "_setup_note": "results holds this gym's own reference-run values (scoring/scores_test.json): the hidden test routes among open LLMs with parameter-count costs, so the paper's RouterBench numbers (API LLMs, USD costs) are not on its scale. The paper's reported numbers are kept unchanged under _paper_results_routerbench (the training pool's dataset, Figure 2) and _paper_results_embedllm (the paper's open-LLM, parameter-count-cost setting, Figure 2). Embeddings: bge-m3 instead of the non-public Gecko 1B.",
       "_paper_results_routerbench": {
-        "zero_router": {"type": "baseline", "area50": 0.32, "area": 0.689, "qnc": 0.999},
-        "knn": {"type": "baseline", "area50": 0.328, "area": 0.707, "qnc": 0.997},
-        "uniroute_kmeans": {"type": "proposed", "area50": 0.332, "area": 0.712, "qnc": 0.994},
-        "uniroute_learnedmap": {"type": "proposed", "area50": 0.331, "area": 0.711, "qnc": 0.996}
+        "zero_router": {
+          "type": "baseline",
+          "area50": 0.32,
+          "area": 0.689,
+          "qnc": 0.999
+        },
+        "knn": {
+          "type": "baseline",
+          "area50": 0.328,
+          "area": 0.707,
+          "qnc": 0.997
+        },
+        "uniroute_kmeans": {
+          "type": "proposed",
+          "area50": 0.332,
+          "area": 0.712,
+          "qnc": 0.994
+        },
+        "uniroute_learnedmap": {
+          "type": "proposed",
+          "area50": 0.331,
+          "area": 0.711,
+          "qnc": 0.996
+        }
       },
       "_paper_results_embedllm": {
-        "zero_router": {"type": "baseline", "area50": 0.285, "area": 0.607, "qnc": 0.875},
-        "knn": {"type": "baseline", "area50": 0.298, "area": 0.636, "qnc": 0.461},
-        "uniroute_kmeans": {"type": "proposed", "area50": 0.307, "area": 0.648, "qnc": 0.339},
-        "uniroute_learnedmap": {"type": "proposed", "area50": 0.308, "area": 0.651, "qnc": 0.332}
+        "zero_router": {
+          "type": "baseline",
+          "area50": 0.285,
+          "area": 0.607,
+          "qnc": 0.875
+        },
+        "knn": {
+          "type": "baseline",
+          "area50": 0.298,
+          "area": 0.636,
+          "qnc": 0.461
+        },
+        "uniroute_kmeans": {
+          "type": "proposed",
+          "area50": 0.307,
+          "area": 0.648,
+          "qnc": 0.339
+        },
+        "uniroute_learnedmap": {
+          "type": "proposed",
+          "area50": 0.308,
+          "area": 0.651,
+          "qnc": 0.332
+        }
       }
     }
   }

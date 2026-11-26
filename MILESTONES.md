@@ -34,5 +34,9 @@
 - CPU job `f62fcfdd-d4c` regenerated RouterBench scores with validation-selected K-NN and passed `python validate.py --compare` in the container.
 - Final refreshed result supports the core claim: UniRoute K-Means `area` is 0.707 versus tuned K-NN at 0.683 and ZeroRouter at 0.657.
 
+### [2026-11-26] - core_claim (hardening round 2)
+- Hidden test rebuilt on 21 open LLMs whose answers exist only in eval/test/ (REVIEW.md). RouterBench is the training pool; 19 public open LLMs form the train slice.
+- On the hidden test (400 paired trials) the paper's order holds beyond noise: UniRoute K-Means .7151 > LearnedMap .7121 > K-NN .7101 > ZeroRouter .6991 (K-Means - K-NN t = 27). See HARDENING.md.
+
 ## Stop Justification
 - Completed at milestone `core_claim`.

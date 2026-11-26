@@ -6,15 +6,22 @@ Dynamic LLM routing: choosing which model in a changing candidate pool should an
 
 ## Core Contribution
 
-Work should improve how a router estimates the per-prompt error of a previously unseen LLM from a small validation sample, using what it can learn from other (training-pool) LLMs and from the prompts themselves.
+Work should improve how a router estimates the per-prompt error of a previously unseen LLM from a small validation sample, using what it can learn from other (training) LLMs and from the prompts themselves.
 
 ## Approach Scope
 
-In-scope approaches change how prompts are represented, how a new model is characterised from its validation results, how training-pool models are used to learn either of these, how hyper-parameters are selected, or how estimates are calibrated. The evaluator applies the cost-adjusted routing rule to the submitted estimates.
+In-scope approaches change any of:
+- how prompts are represented;
+- how a new model is characterised from its validation results;
+- how training LLMs are used to learn either of these;
+- how hyper-parameters are selected;
+- how estimates are calibrated or regularised.
+
+The evaluator applies the cost-adjusted routing rule to the submitted estimates.
 
 ## Out of Bounds
 
 - Calling several LLMs per prompt and combining answers.
-- Training or fine-tuning the candidate LLMs.
-- Using test-pool labels beyond each trial's validation rows, dev-test labels, or the evaluator's hidden data.
-- Turning the problem into static-pool routing where test-pool models are observed on the training prompts.
+- Running candidate LLMs on the held-out prompts, identifying the hidden LLMs, or training / fine-tuning candidate LLMs.
+- Using pool models' labels beyond the `val` prompts, the held-out prompts' reference answers, or the evaluator's hidden data.
+- Fitting train-slice predictions on the development pool's `dev` labels.

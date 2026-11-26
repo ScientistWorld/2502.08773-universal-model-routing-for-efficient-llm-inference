@@ -31,3 +31,7 @@ The workspace is ready to serve as a research gym. Problem/evaluation/data separ
 ## Post-hardening note (2026-11-11)
 
 This report describes the pre-hardening gym. The evaluator, data layout and scores were replaced in iteration 11; see `HARDENING.md`. `python validate.py --post-design` passes on the hardened gym (job `381961df-e70`).
+
+## Post-hardening note (round 2, 2026-11-26)
+
+The hidden test now routes among 21 open LLMs whose answers exist only in `eval/test/`; see `HARDENING.md`. `python validate.py --post-design` passes.
