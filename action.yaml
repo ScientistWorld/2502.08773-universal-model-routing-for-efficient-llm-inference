@@ -5,4 +5,4 @@ action: submit
 gpus: 2
 test: false
 milestone: core_claim
-notes: "Full hardening job: 23 open LLMs on 9,214 held-out prompts (2 GPUs, cached per model) -> hidden correctness table; public labels + trials; reference (ZeroRouter, K-NN, UniRoute K-Means, LearnedMap) on 400 trials; train/test scoring; variants, shortcuts, tamper check, paired analysis; validate."
+notes: "Round 2b: 17 new open LLMs (23 cached) on the held-out prompts -> 40-model table; re-split with 1,000 validation prompts; pools of 10 (21 hidden / 19 dev); shared K-Means/LearnedMap fits (K 3..20, 4 seeds); reference on 400 trials; variants, task-rule check, shortcuts, tamper, analysis; validate."
