@@ -1,8 +1,6 @@
 # Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
-action: submit
-gpus: 1
-test: false
+action: done
 milestone: core_claim
-notes: "Round 2c exploration (no LLM inference): 5 held-out configurations (task mix x validation size) through embed + reference + variants + per-task rule + clairvoyant ceilings + scoring; ends on the current configuration."
+notes: "Hidden test rebuilt on 21 unseen open LLMs (answers only in eval/test/); paper order holds beyond noise (K-Means .7151 > LearnedMap .7121 > K-NN .7101 > ZeroRouter .6991); REVIEW leaks closed; per-task rule (+0.35 dR) left open and documented in HARDENING.md."
